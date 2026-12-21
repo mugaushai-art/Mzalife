@@ -1,0 +1,6 @@
+{
+  "name": "Mzansi Life",
+  "description": "A South African life simulator where every choice shapes your story from Soweto to Camps Bay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
