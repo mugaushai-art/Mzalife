@@ -91,6 +91,8 @@ export interface PrisonCatalogItemDef {
   emoji: string;
   risky?: boolean;
   description: string;
+  usedFor?: string;
+  minRespect?: number;
 }
 
 export interface PrisonRelationshipPerson {
@@ -156,6 +158,8 @@ export interface PrisonState {
   prisonAssets?: string[];
   knowledge?: string[];
   escapeAttemptsCount?: number;
+  escapeAttemptsThisYear?: number;
+  lastEscapeAttemptAgeYear?: number;
   tunnelDaysProgress?: number;
   gangStorylineFailed?: boolean;
   prisonRelationships?: PrisonRelationshipPerson[];
@@ -269,65 +273,68 @@ export const PRISON_JOBS_CATALOG: PrisonJobDef[] = [
   {
     id: 'Kitchen',
     title: 'Kitchen',
-    commissaryPay: 50,
+    commissaryPay: 120,
     behaviourDelta: 8,
     smartsDelta: 0,
     healthDelta: 0,
-    subtitle: '+R50 Commissary, Behaviour +8',
+    subtitle: '+R120 Commissary, Behaviour +8',
   },
   {
     id: 'Laundry',
     title: 'Laundry',
-    commissaryPay: 50,
-    behaviourDelta: 4,
+    commissaryPay: 150,
+    behaviourDelta: 3,
     smartsDelta: 0,
     healthDelta: 0,
-    subtitle: '+R50 Commissary · Key for Tunnel / Truck Escape',
+    subtitle: '+R150 Commissary · Key for Tunnel / Truck Escape',
   },
   {
     id: 'Clean Toilets',
     title: 'Clean Toilets',
-    commissaryPay: 30,
+    commissaryPay: 100,
     behaviourDelta: 5,
     smartsDelta: 0,
     healthDelta: -1,
-    subtitle: '+R30 Commissary · Behaviour +5',
+    subtitle: '+R100 Commissary · Behaviour +5',
   },
   {
     id: 'Library',
     title: 'Library',
-    commissaryPay: 40,
+    commissaryPay: 80,
     behaviourDelta: 4,
-    smartsDelta: 5,
+    smartsDelta: 2,
     healthDelta: 0,
-    subtitle: '+R40 Commissary, Smarts +5',
+    subtitle: '+R80 Commissary, Smarts +2',
   },
   {
     id: 'Garden',
     title: 'Garden',
-    commissaryPay: 40,
+    commissaryPay: 90,
     behaviourDelta: 4,
     smartsDelta: 0,
     healthDelta: 5,
-    subtitle: '+R40 Commissary, Health +5',
+    subtitle: '+R90 Commissary, Health +5',
   },
 ];
 
 export const PRISON_COMMISSARY_CATALOG: PrisonCatalogItemDef[] = [
   // Prison Assets
-  { id: 'toothbrush', name: 'Toothbrush', price: 20, kind: 'asset', emoji: '🪥', description: 'Keep hygiene clean behind bars' },
-  { id: 'soap', name: 'Soap', price: 15, kind: 'asset', emoji: '🧼', description: 'Basic cell block shower bar' },
-  { id: 'extra_blanket', name: 'Extra Blanket', price: 100, kind: 'asset', emoji: '🛏️', description: 'Stay warm on cold Cape winter nights (+Health)' },
-  { id: 'radio', name: 'Radio', price: 300, kind: 'asset', emoji: '📻', description: 'Listen to Metro FM & PSL updates (+Happiness)' },
-  { id: 'extra_food', name: 'Extra Food', price: 50, kind: 'asset', emoji: '🍗', description: 'Tinned beef & chakalaka (+Health)' },
-  { id: 'bible', name: 'Bible', price: 50, kind: 'asset', emoji: '📖', description: 'Peace and spiritual strength (+Behaviour)' },
+  { id: 'toothbrush', name: 'Toothbrush', price: 20, kind: 'asset', emoji: '🪥', description: 'Keep hygiene clean behind bars', usedFor: 'Cell hygiene & daily comfort' },
+  { id: 'soap', name: 'Soap', price: 15, kind: 'asset', emoji: '🧼', description: 'Basic cell block shower bar', usedFor: 'Cell hygiene & daily comfort' },
+  { id: 'cigarettes', name: 'Cigarettes', price: 45, kind: 'asset', emoji: '🚬', description: 'Tradeable pack (Happiness +8)', usedFor: 'Trading for Smuggled Phone (with Respect 50%+) & calming nerves' },
+  { id: 'extra_food', name: 'Extra Food', price: 50, kind: 'asset', emoji: '🍗', description: 'Tinned beef & chakalaka (Health +6)', usedFor: 'Health boost & avoiding yard hunger' },
+  { id: 'bible', name: 'Bible', price: 50, kind: 'asset', emoji: '📖', description: 'Peace & strength (Behaviour +10, Happiness +5)', usedFor: 'Good Behaviour boost for Parole' },
+  { id: 'extra_blanket', name: 'Extra Blanket', price: 100, kind: 'asset', emoji: '🛏️', description: 'Stay warm on cold Cape winter nights (Health +6)', usedFor: 'Health boost in your cell' },
+  { id: 'spaza_snacks', name: 'Spaza Snacks', price: 150, kind: 'asset', emoji: '🥨', description: 'Happiness +8, Health +3, Behaviour -2 (sugar)', usedFor: 'Morale & Health boost behind bars' },
+  { id: 'radio', name: 'Radio', price: 300, kind: 'asset', emoji: '📻', description: 'Listen to Metro FM & PSL updates (Happiness +8)', usedFor: 'Cell morale & Happiness boost' },
   // Escape Tools (Trial-and-Error)
-  { id: 'spoon', name: 'Spoon', price: 20, kind: 'tool', emoji: '🥄', description: 'Essential digging tool (risky during cell searches)' },
-  { id: 'civilian_clothes', name: 'Civilian Clothes', price: 500, kind: 'tool', emoji: '👕', description: 'Needed for Fence Climb & Laundry Truck escape' },
-  { id: 'wire_cutter', name: 'Wire Cutter', price: 800, kind: 'tool', emoji: '✂️', description: 'Cuts Pollsmoor north perimeter fence' },
-  { id: 'smuggled_phone', name: 'Smuggled Phone', price: 1000, kind: 'tool', emoji: '📱', risky: true, description: 'RISKY contraband — helps coordinate outside escape' },
-  { id: 'fake_id', name: 'Fake ID', price: 1500, kind: 'tool', emoji: '🪪', description: 'Helps slip past post-escape roadblocks' },
-  { id: 'bribe_money', name: 'Bribe Money', price: 2000, kind: 'tool', emoji: '💵', description: 'R2,000 cash envelope to bribe a corrupt warder' },
+  { id: 'spoon', name: 'Spoon', price: 20, kind: 'tool', emoji: '🥄', description: 'Essential digging tool. Risky during cell search.', usedFor: 'Dig Tunnel escape' },
+  { id: 'shank', name: 'Shank', price: 120, kind: 'tool', emoji: '🔪', risky: true, minRespect: 30, description: 'Risky: 20% cell search · Strength +5, Respect +5', usedFor: 'Self-defence & respect inside the yard' },
+  { id: 'civilian_clothes', name: 'Civilian Clothes', price: 500, kind: 'tool', emoji: '👕', description: 'Needed for Fence Climb & Laundry Truck escape', usedFor: 'Fence Climb & Laundry Truck escape' },
+  { id: 'wire_cutter', name: 'Wire Cutter', price: 800, kind: 'tool', emoji: '✂️', description: 'Cuts Pollsmoor north perimeter fence', usedFor: 'Fence Climb escape' },
+  { id: 'smuggled_phone', name: 'Smuggled Phone', price: 1000, kind: 'tool', emoji: '📱', risky: true, description: 'RISKY contraband — helps coordinate outside escape', usedFor: 'Escape coordination (+8% escape chance)' },
+  { id: 'fake_id', name: 'Fake ID', price: 1500, kind: 'tool', emoji: '🪪', description: 'Helps slip past post-escape roadblocks', usedFor: 'Roadblocks (+8% escape chance)' },
+  { id: 'bribe_money', name: 'Bribe Money', price: 2000, kind: 'tool', emoji: '💵', description: 'R2,000 cash envelope to bribe a corrupt warder', usedFor: 'Bribe Warder escape' },
 ];
 
 export function createDefaultPrisonRelationships(): PrisonRelationshipPerson[] {
@@ -379,6 +386,8 @@ export function ensurePrisonDetails(p: PrisonState): PrisonState {
   if (!Array.isArray(p.prisonAssets)) p.prisonAssets = ['Toothbrush', 'Soap', 'Orange Uniform'];
   if (!Array.isArray(p.knowledge)) p.knowledge = [];
   if (typeof p.escapeAttemptsCount !== 'number') p.escapeAttemptsCount = 0;
+  if (typeof p.escapeAttemptsThisYear !== 'number') p.escapeAttemptsThisYear = 0;
+  if (typeof p.lastEscapeAttemptAgeYear !== 'number') p.lastEscapeAttemptAgeYear = -1;
   if (typeof p.tunnelDaysProgress !== 'number') p.tunnelDaysProgress = (p.monthsServed ?? 0) * 15;
   if (typeof p.jobSuspensionShifts !== 'number') p.jobSuspensionShifts = 0;
   if ((p.sentenceMonths >= 300 || p.isLifeSentence) && !p.gangStorylineFailed) {
@@ -508,9 +517,145 @@ export function createPrisonSentence(
     prisonAssets: ['Toothbrush', 'Soap', 'Orange Uniform'],
     knowledge: [],
     escapeAttemptsCount: 0,
+    escapeAttemptsThisYear: 0,
+    lastEscapeAttemptAgeYear: -1,
     tunnelDaysProgress: 0,
     gangStorylineFailed: isLifeSentence || sentenceMonths >= 300,
     prisonRelationships: createDefaultPrisonRelationships(),
     lastEventText: `Booked into ${facilityName} (${securityLevel} Security · ${sentenceDisplay} for ${charge}). ${warderName} locked the gate behind you.`,
   };
 }
+
+// ===== BITLIFE ESCAPE GRID & BEHAVIOUR LOGIC (NO UI) =====
+export type EscapeDirection = 'up' | 'down' | 'left' | 'right';
+
+export interface EscapeGridState {
+  playerX: number;
+  playerY: number;
+  guardX: number;
+  guardY: number;
+  exitX: number;
+  exitY: number;
+  moves: number;
+  caught: boolean;
+  escaped: boolean;
+}
+
+export const ESCAPE_GRID_COLS = 7;
+export const ESCAPE_GRID_ROWS = 5;
+export const ESCAPE_GRID_WALLS: Array<[number, number]> = [
+  [2, 2],
+  [3, 2],
+  [4, 2],
+  [5, 1],
+  [5, 2],
+];
+
+const isWallCell = (x: number, y: number): boolean =>
+  ESCAPE_GRID_WALLS.some(([wx, wy]) => wx === x && wy === y);
+
+export function createEscapeGridState(): EscapeGridState {
+  return {
+    playerX: 3,
+    playerY: 4,
+    guardX: 3,
+    guardY: 1,
+    exitX: 6,
+    exitY: 0,
+    moves: 0,
+    caught: false,
+    escaped: false,
+  };
+}
+
+export function startBitlifeEscapeAttempt(
+  prison: PrisonState,
+  currentAgeYear: number
+): { ok: boolean; msg: string; grid?: EscapeGridState } {
+  const p = ensurePrisonDetails(prison);
+  if (p.lastEscapeAttemptAgeYear !== currentAgeYear) {
+    p.lastEscapeAttemptAgeYear = currentAgeYear;
+    p.escapeAttemptsThisYear = 0;
+  }
+  if ((p.escapeAttemptsThisYear ?? 0) >= 2) {
+    return { ok: false, msg: 'You cannot attempt to escape again this year.' };
+  }
+  p.escapeAttemptsThisYear = (p.escapeAttemptsThisYear ?? 0) + 1;
+  return { ok: true, msg: 'Escape attempt started.', grid: createEscapeGridState() };
+}
+
+export function moveBitlifeEscapePlayer(
+  prevGrid: EscapeGridState,
+  direction: EscapeDirection,
+  prison?: PrisonState
+): { grid: EscapeGridState; msg?: string } {
+  if (prevGrid.caught || prevGrid.escaped) {
+    return { grid: prevGrid };
+  }
+  const grid: EscapeGridState = { ...prevGrid };
+  let nx = grid.playerX;
+  let ny = grid.playerY;
+  if (direction === 'up') ny = Math.max(0, grid.playerY - 1);
+  if (direction === 'down') ny = Math.min(ESCAPE_GRID_ROWS - 1, grid.playerY + 1);
+  if (direction === 'left') nx = Math.max(0, grid.playerX - 1);
+  if (direction === 'right') nx = Math.min(ESCAPE_GRID_COLS - 1, grid.playerX + 1);
+  if (!isWallCell(nx, ny)) {
+    grid.playerX = nx;
+    grid.playerY = ny;
+  }
+  grid.moves += 1;
+
+  // Check if player reached exit before guard moves
+  if (grid.playerX === grid.exitX && grid.playerY === grid.exitY) {
+    grid.escaped = true;
+    if (prison) {
+      prison.sentenceMonths = 0;
+      prison.yearsLeft = 0;
+    }
+    return { grid, msg: 'You ESCAPED prison! You are now on the run.' };
+  }
+
+  // Guard moves 2 steps toward player (horizontal first, exact BitLife chase rule)
+  for (let i = 0; i < 2; i++) {
+    let moved = false;
+    if (grid.guardX !== grid.playerX) {
+      const gx = grid.guardX + (grid.guardX < grid.playerX ? 1 : -1);
+      if (!isWallCell(gx, grid.guardY)) {
+        grid.guardX = gx;
+        moved = true;
+      }
+    }
+    if (!moved && grid.guardY !== grid.playerY) {
+      const gy = grid.guardY + (grid.guardY < grid.playerY ? 1 : -1);
+      if (!isWallCell(grid.guardX, gy)) {
+        grid.guardY = gy;
+      }
+    }
+    if (grid.playerX === grid.guardX && grid.playerY === grid.guardY) break;
+  }
+
+  if (grid.playerX === grid.guardX && grid.playerY === grid.guardY) {
+    grid.caught = true;
+    if (prison) {
+      prison.conduct = Math.max(0, prison.conduct - 20);
+      prison.sentenceMonths += 12;
+      prison.yearsLeft = Math.ceil(Math.max(0, prison.sentenceMonths - (prison.monthsServed ?? 0)) / 12);
+    }
+    return { grid, msg: 'Escape FAILED: Caught by guard. +12 months added. Behaviour down.' };
+  }
+
+  return { grid };
+}
+
+export function prisonGoodAction(prison: PrisonState): number {
+  const nextConduct = Math.min(100, (prison.conduct ?? 50) + 8);
+  prison.conduct = nextConduct;
+  return nextConduct;
+}
+
+export function prisonBadAction(prison: PrisonState): number {
+  const nextConduct = Math.max(0, (prison.conduct ?? 50) - 10);
+  prison.conduct = nextConduct;
+  return nextConduct;
+}
+

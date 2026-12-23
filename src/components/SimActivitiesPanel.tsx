@@ -734,14 +734,14 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
         className="w-full h-[48px] shrink-0 bg-[#2DD4BF] active:bg-[#14B8A6] text-white font-bold text-[15px] flex items-center justify-center gap-1.5 rounded-none m-0"
       >
         <span aria-hidden="true">🏳️</span>
-        <span>Surrender...</span>
+        <span>chaii/endlife...</span>
       </button>
 
       {/* UI-ONLY SURRENDER CONFIRM POPUP */}
       {surrenderConfirmOpen && (
         <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center px-4">
           <div className="w-[88%] max-w-[300px] rounded-[12px] bg-[#FFFFFF] text-[#111827] p-4 shadow-xl text-center space-y-3">
-            <div className="text-[16px] font-bold text-[#111827]">Surrender?</div>
+            <div className="text-[16px] font-bold text-[#111827]">chaii/endlife?</div>
             <div className="flex items-center gap-2">
               <button
                 type="button"

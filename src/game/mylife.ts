@@ -152,7 +152,29 @@ import {
   PrisonSecurityLevel,
   PrisonState,
   SA_PRISON_SLANG_QUOTES,
+  EscapeDirection,
+  EscapeGridState,
+  ESCAPE_GRID_COLS,
+  ESCAPE_GRID_ROWS,
+  ESCAPE_GRID_WALLS,
+  createEscapeGridState,
+  startBitlifeEscapeAttempt,
+  moveBitlifeEscapePlayer,
+  prisonGoodAction,
+  prisonBadAction,
 } from './copsAndPrison';
+export {
+  type EscapeDirection,
+  type EscapeGridState,
+  ESCAPE_GRID_COLS,
+  ESCAPE_GRID_ROWS,
+  ESCAPE_GRID_WALLS,
+  createEscapeGridState,
+  startBitlifeEscapeAttempt,
+  moveBitlifeEscapePlayer,
+  prisonGoodAction,
+  prisonBadAction,
+};
 import {
   ActiveMovieStoryState,
   CompletedMovieStory,
@@ -3270,13 +3292,13 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   next.usedPeriodActions = {};
   const prevAge = next.age;
   const prevMonths = Math.max(0, Math.floor(next.months ?? 0));
-  // Predictable aging: +6 months under age 6, +12 months (whole year, 0 months) from age 6 onward
+  // Exact aging rule: under 12 = +1 year per tap (0 months); 12+ = +6 months per tap
   let totalMonths: number;
-  if (prevAge < 6) {
+  if (prevAge < 12) {
+    totalMonths = (prevAge + 1) * 12;
+  } else {
     const snappedMonths = prevMonths < 3 ? 0 : prevMonths < 9 ? 6 : 12;
     totalMonths = prevAge * 12 + snappedMonths + 6;
-  } else {
-    totalMonths = (prevAge + 1) * 12;
   }
   const periodMonths = Math.max(1, totalMonths - (prevAge * 12 + prevMonths));
   next.age = Math.floor(totalMonths / 12);
@@ -3551,9 +3573,37 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     if (clearedHospital) p.hospitalMonthsLeft = Math.max(0, (p.hospitalMonthsLeft ?? 1) - 1);
     if (clearedSolitary) p.solitaryMonthsLeft = Math.max(0, (p.solitaryMonthsLeft ?? 1) - 1);
 
+    if (p.lastEscapeAttemptAgeYear !== age) {
+      p.lastEscapeAttemptAgeYear = age;
+      p.escapeAttemptsThisYear = 0;
+    }
+
     p.monthsServed = p.isLifeSentence
       ? (p.monthsServed ?? 0) + periodMonths
       : Math.min(p.sentenceMonths, (p.monthsServed ?? 0) + periodMonths);
+
+    // BitLife Good / Bad Behaviour sentence adjustments on GROW Age
+    if (!p.isLifeSentence) {
+      if (p.conduct >= 80) {
+        p.monthsServed = Math.min(p.sentenceMonths, (p.monthsServed ?? 0) + 2);
+        newLogs.push({
+          id: `log_bgood_${Date.now()}`,
+          age,
+          months,
+          text: `${agePrefix}: Good behaviour: Sentence reduced by 2 extra months.`,
+          tone: 'good',
+        });
+      } else if (p.conduct <= 20) {
+        p.sentenceMonths += 6;
+        newLogs.push({
+          id: `log_bbad_${Date.now()}`,
+          age,
+          months,
+          text: `${agePrefix}: Bad behaviour: 6 months added to sentence.`,
+          tone: 'bad',
+        });
+      }
+    }
 
     p.tunnelDaysProgress = (p.tunnelDaysProgress ?? 0) + (p.prisonJob === 'Laundry' ? 15 : 10);
     if (p.isLifeSentence || p.sentenceMonths >= 300) {
@@ -3606,6 +3656,16 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         const riotPenalty = (p.riotsJoined ?? 0) * 10;
         const lifePenalty = p.isLifeSentence ? 22 : 0;
         const odds = Math.max(5, Math.min(90, baseOdds + eduBonus + (next.hasPoliceFriend ? 12 : 0) - riotPenalty - lifePenalty));
+        if (p.conduct >= 60) {
+          p.commissaryMoney = (p.commissaryMoney ?? 0) + 200;
+          newLogs.push({
+            id: `log_pbonus_${Date.now()}`,
+            age: next.age,
+            months: next.months,
+            text: `${agePrefix}: 💰 +R200 Commissary for good behaviour (Behaviour ${p.conduct}%).`,
+            tone: 'good',
+          });
+        }
         p.pendingParoleHearing = { yearNumber: yearsServedNow, odds };
       }
 
@@ -11382,6 +11442,24 @@ export function attemptPrisonEscapeWithMethod(
   }
 
   const agePrefix = formatAgeLabel(next.age, next.months);
+  if (p.lastEscapeAttemptAgeYear !== next.age) {
+    p.lastEscapeAttemptAgeYear = next.age;
+    p.escapeAttemptsThisYear = 0;
+  }
+  if ((p.escapeAttemptsThisYear ?? 0) >= 2) {
+    const capMsg = 'You cannot attempt to escape again this year.';
+    p.lastEventText = capMsg;
+    next.logs.push({
+      id: `log_esc_cap_${Date.now()}`,
+      age: next.age,
+      months: next.months,
+      text: `${agePrefix}: ${capMsg}`,
+      tone: 'bad',
+    });
+    return { state: next, ok: false, msg: capMsg };
+  }
+  p.escapeAttemptsThisYear = (p.escapeAttemptsThisYear ?? 0) + 1;
+
   const tools = new Set(p.tools ?? []);
   const knowledge = [...(p.knowledge ?? [])];
   const learn = (fact: string) => {
@@ -13705,16 +13783,19 @@ export function performPrisonTabAction(
       break;
     case 'riot':
       p.riotsJoined += 1;
-      p.conduct = Math.max(0, p.conduct - 25);
       p.fear = Math.min(100, p.fear + 20);
       p.respect = Math.min(100, p.respect + 15);
-      if (Math.random() < 0.5) {
-        next.stats.health = clampStat(Math.max(5, next.stats.health - 20));
-        msg = '🔥 Prison Riot!! Guards fired rubber bullets (-20 Health, -25 Behaviour, +20 Fear)!';
-        tone = 'bad';
-      } else {
-        msg = '🔥 Prison Riot rocked the wing! Inmates salute your chaos (+15 Respect, +20 Fear, -25 Behaviour)!';
+      if (Math.random() * 100 > 70) {
+        p.conduct = Math.max(0, p.conduct - 30);
+        msg = 'You started a riot. Chaos in C-Block.';
         tone = 'milestone';
+      } else {
+        p.conduct = Math.max(0, p.conduct - 10);
+        p.sentenceMonths += 6;
+        p.yearsLeft = Math.ceil(Math.max(0, p.sentenceMonths - (p.monthsServed ?? 0)) / 12);
+        p.solitaryMonthsLeft = Math.max(p.solitaryMonthsLeft ?? 0, 1);
+        msg = 'Riot failed. Solitary confinement. +6 months.';
+        tone = 'bad';
       }
       break;
     case 'eat_canteen':
@@ -17446,7 +17527,7 @@ export function workPrisonJobShift(
     if (p.prisonJob === 'Laundry') {
       p.tunnelDaysProgress = (p.tunnelDaysProgress ?? 0) + 5;
     }
-    msg = `🧹 Clean ${def.title} shift: +R${def.commissaryPay} Commissary (now R${p.commissaryMoney}), Behaviour +${def.behaviourDelta}${def.smartsDelta > 0 ? `, Smarts +${def.smartsDelta}` : ''}${def.healthDelta > 0 ? `, Health +${def.healthDelta}` : ''}!`;
+    msg = `✅ Work Shift done. +R${def.commissaryPay} Commissary (Now R${p.commissaryMoney}). Behaviour +${def.behaviourDelta}${def.smartsDelta > 0 ? `, Smarts +${def.smartsDelta}` : ''}${def.healthDelta > 0 ? `, Health +${def.healthDelta}` : ''}.`;
     tone = 'good';
   }
 
@@ -17454,6 +17535,39 @@ export function workPrisonJobShift(
   next.logs.push({ id: `log_pshift_${Date.now()}`, age: next.age, months: next.months, text: `${agePrefix}: 🔒 ${msg}`, tone });
   syncDynamicClass(next);
   return { state: next, ok: true, msg, tone };
+}
+
+export function transferBankToCommissary(
+  prev: SimState,
+  amount: number
+): { state: SimState; ok: boolean; msg: string } {
+  if (!prev.prison?.inPrison) return { state: prev, ok: false, msg: 'Not in prison.' };
+  const cleanAmount = Math.floor(amount);
+  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+    return { state: prev, ok: false, msg: 'Choose a valid amount to transfer.' };
+  }
+  if (prev.money < cleanAmount) {
+    return {
+      state: prev,
+      ok: false,
+      msg: `Not enough Bank balance (Bank: ${formatRand(prev.money)}).`,
+    };
+  }
+  const next: SimState = structuredClone(prev);
+  const p = ensurePrisonDetails(next.prison!);
+  next.money -= cleanAmount;
+  p.commissaryMoney = (p.commissaryMoney ?? 0) + cleanAmount;
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  const msg = `You transferred ${formatRand(cleanAmount)} from Bank to Commissary.`;
+  p.lastEventText = msg;
+  next.logs.push({
+    id: `log_ptrans_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🔒 ${msg}`,
+    tone: 'good',
+  });
+  return { state: next, ok: true, msg };
 }
 
 export function buyPrisonCatalogItem(
@@ -17467,20 +17581,69 @@ export function buyPrisonCatalogItem(
   const next: SimState = structuredClone(prev);
   const p = ensurePrisonDetails(next.prison!);
   const comm = p.commissaryMoney ?? 0;
+  const respect = p.respect ?? 0;
+  const ownedAssets = p.prisonAssets ?? [];
+  const ownedTools = p.tools ?? [];
 
-  if (comm < item.price) {
+  if (
+    (item.kind === 'tool' && ownedTools.includes(item.name)) ||
+    (item.kind === 'asset' && ownedAssets.includes(item.name))
+  ) {
     return {
       state: prev,
       ok: false,
-      msg: `Need ${formatRand(item.price)} Commissary Money (you have ${formatRand(comm)}). Work prison shifts first!`,
+      msg: `You already own ${item.name}. Used for: ${item.usedFor ?? item.description}.`,
     };
   }
 
-  p.commissaryMoney = comm - item.price;
+  if (typeof item.minRespect === 'number' && respect < item.minRespect) {
+    return {
+      state: prev,
+      ok: false,
+      msg: `Locked: ${item.name} needs Respect ${item.minRespect}%+ (you have ${respect}%).`,
+    };
+  }
+
+  // Alternate trade unlock: Smuggled Phone can be traded for 1x Cigarettes + Respect 50%+
+  const canTradePhone =
+    item.id === 'smuggled_phone' &&
+    comm < item.price &&
+    ownedAssets.includes('Cigarettes') &&
+    respect >= 50;
+
+  if (!canTradePhone && comm < item.price) {
+    const need = item.price - comm;
+    return {
+      state: prev,
+      ok: false,
+      msg: `Needs ${formatRand(item.price)} Commissary • You have ${formatRand(comm)} • Need ${formatRand(need)} more. Transfer from Bank, work a shift, or ask family.`,
+    };
+  }
+
+  if (canTradePhone) {
+    p.prisonAssets = ownedAssets.filter((a) => a !== 'Cigarettes');
+  } else {
+    p.commissaryMoney = comm - item.price;
+  }
+
+  let confiscatedShank = false;
   if (item.kind === 'tool') {
-    const list = new Set(p.tools ?? []);
-    list.add(item.name);
-    p.tools = Array.from(list);
+    if (item.id === 'shank') {
+      p.strength = clampStat((p.strength ?? 45) + 5);
+      p.respect = Math.min(100, (p.respect ?? 0) + 5);
+      if (Math.random() < 0.2) {
+        confiscatedShank = true;
+        p.conduct = Math.max(0, p.conduct - 6);
+      } else {
+        const list = new Set(p.tools ?? []);
+        list.add(item.name);
+        p.tools = Array.from(list);
+      }
+    } else {
+      const list = new Set(p.tools ?? []);
+      list.add(item.name);
+      p.tools = Array.from(list);
+    }
   } else {
     const list = new Set(p.prisonAssets ?? []);
     list.add(item.name);
@@ -17489,15 +17652,65 @@ export function buyPrisonCatalogItem(
       next.stats.health = clampStat(next.stats.health + 6);
     } else if (item.id === 'radio') {
       next.stats.happiness = clampStat(next.stats.happiness + 8);
+    } else if (item.id === 'cigarettes') {
+      next.stats.happiness = clampStat(next.stats.happiness + 8);
+    } else if (item.id === 'spaza_snacks') {
+      next.stats.happiness = clampStat(next.stats.happiness + 8);
+      next.stats.health = clampStat(next.stats.health + 3);
+      p.conduct = Math.max(0, p.conduct - 2);
     } else if (item.id === 'bible') {
-      p.conduct = Math.min(100, p.conduct + 6);
+      p.conduct = Math.min(100, p.conduct + 10);
+      next.stats.happiness = clampStat(next.stats.happiness + 5);
     }
   }
 
   const agePrefix = formatAgeLabel(next.age, next.months);
-  const msg = `${item.emoji} Bought ${item.name} for R${item.price} Commissary!`;
+  const msg = canTradePhone
+    ? `${item.emoji} Traded 1x Cigarettes + Respect for ${item.name}!`
+    : confiscatedShank
+    ? `🚨 Cell search! Warder confiscated your Shank (Solitary 1 day, Behaviour -6).`
+    : item.id === 'cigarettes'
+    ? `You bought Cigarettes. Happiness +8.`
+    : item.id === 'spaza_snacks'
+    ? `You bought Spaza Snacks. Happiness +8, Health +3, Behaviour -2.`
+    : `${item.emoji} Bought ${item.name} for R${item.price} Commissary!`;
   p.lastEventText = msg;
-  next.logs.push({ id: `log_pbuy_${Date.now()}`, age: next.age, months: next.months, text: `${agePrefix}: 🔒 ${msg}`, tone: 'good' });
+  next.logs.push({
+    id: `log_pbuy_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🔒 ${msg}`,
+    tone: confiscatedShank ? 'bad' : 'good',
+  });
+  return { state: next, ok: true, msg };
+}
+
+export function askThaboForFreeSpoon(
+  prev: SimState
+): { state: SimState; ok: boolean; msg: string } {
+  if (!prev.prison?.inPrison) return { state: prev, ok: false, msg: 'Not in prison.' };
+  const next: SimState = structuredClone(prev);
+  const p = ensurePrisonDetails(next.prison!);
+  const ownedTools = p.tools ?? [];
+  if (ownedTools.includes('Spoon')) {
+    return {
+      state: prev,
+      ok: false,
+      msg: 'You already own a Spoon. Used for: Dig Tunnel escape.',
+    };
+  }
+  p.tools = Array.from(new Set([...ownedTools, 'Spoon']));
+  p.respect = Math.min(100, (p.respect ?? 0) + 2);
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  const msg = '🔧 Small Thabo slipped you a spare Spoon for free! (Respect +2, Spoon +1)';
+  p.lastEventText = msg;
+  next.logs.push({
+    id: `log_pfspoon_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🔒 ${msg}`,
+    tone: 'good',
+  });
   return { state: next, ok: true, msg };
 }
 
@@ -17647,8 +17860,8 @@ export function performPrisonModeActivity(
       break;
     case 'pray':
       next.stats.happiness = clampStat(next.stats.happiness + 5);
-      p.conduct = Math.min(100, p.conduct + 5);
-      msg = `🙏 Quiet prayer in cell block. Happiness +5, Behaviour +5 (${p.conduct}%).`;
+      prisonGoodAction(p);
+      msg = `🙏 Quiet prayer in cell block. Happiness +5, Behaviour +8 (${p.conduct}%).`;
       break;
     case 'play_soccer':
       p.respect = Math.min(100, p.respect + 3);
@@ -17669,9 +17882,13 @@ export function performPrisonModeActivity(
     }
     case 'family_visiting': {
       next.stats.happiness = clampStat(next.stats.happiness + 8);
-      const gift = Math.random() < 0.45 ? 100 : 0;
-      if (gift > 0) p.commissaryMoney = (p.commissaryMoney ?? 0) + gift;
-      msg = `🫂 Family Visiting Day! Warm hugs at the glass (+8 Happiness${gift > 0 ? ', Mom loaded +R100 Commissary!' : ''}).`;
+      const gift = Math.random() < 0.5 ? 100 : 0;
+      if (gift > 0) {
+        p.commissaryMoney = (p.commissaryMoney ?? 0) + gift;
+        msg = 'Mom & Dad visited. They left R100 for Commissary. Happiness +8.';
+      } else {
+        msg = '🫂 Family Visiting Day! Warm hugs at the glass. Happiness +8.';
+      }
       break;
     }
   }
@@ -17680,6 +17897,180 @@ export function performPrisonModeActivity(
   next.logs.push({ id: `log_pmact_${Date.now()}`, age: next.age, months: next.months, text: `${agePrefix}: 🔒 ${msg}`, tone });
   syncDynamicClass(next);
   return { state: next, ok: true, msg, tone };
+}
+
+export type BitlifePrisonExtraActionId =
+  | 'appeal'
+  | 'bribe'
+  | 'cry'
+  | 'conjugal'
+  | 'infirmary'
+  | 'steal_uniform'
+  | 'game_day_100'
+  | 'game_day_try'
+  | 'game_day_0';
+
+export function performBitlifePrisonExtraAction(
+  prev: SimState,
+  actionId: BitlifePrisonExtraActionId
+): { state: SimState; ok: boolean; msg: string; tone: LogItem['tone']; escaped?: boolean } {
+  if (!prev.prison?.inPrison) return { state: prev, ok: false, msg: 'Not in prison.', tone: 'normal' };
+  const next: SimState = structuredClone(prev);
+  const p = ensurePrisonDetails(next.prison!);
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  let msg = '';
+  let tone: LogItem['tone'] = 'good';
+  let escaped = false;
+
+  switch (actionId) {
+    case 'appeal':
+      if (Math.random() > 0.8) {
+        p.sentenceMonths = Math.max(0, p.sentenceMonths - 24);
+        p.yearsLeft = Math.ceil(Math.max(0, p.sentenceMonths - (p.monthsServed ?? 0)) / 12);
+        msg = 'Appeal successful! Sentence reduced by 2 years.';
+        tone = 'milestone';
+        if (p.sentenceMonths <= (p.monthsServed ?? 0)) {
+          const leftover = p.commissaryMoney ?? 0;
+          next.prison = null;
+          next.hasCriminalRecord = true;
+          next.exConWatch = true;
+          next.money += leftover;
+          msg = 'Appeal successful! Your sentence was cleared — you walked free!';
+        }
+      } else {
+        msg = 'Appeal denied. Sentence stays the same.';
+        tone = 'normal';
+      }
+      break;
+    case 'bribe':
+      if (Math.random() > 0.7) {
+        p.conduct = Math.min(100, (p.conduct ?? 50) + 10);
+        msg = 'You successfully bribed the guards for protection.';
+        tone = 'good';
+      } else {
+        p.sentenceMonths += 12;
+        p.conduct = Math.max(0, (p.conduct ?? 50) - 10);
+        p.yearsLeft = Math.ceil(Math.max(0, p.sentenceMonths - (p.monthsServed ?? 0)) / 12);
+        msg = 'Bribe failed! Your prison sentence has been extended by one year for bribery.';
+        tone = 'bad';
+      }
+      break;
+    case 'cry':
+      next.stats.happiness = clampStat(next.stats.happiness + 2);
+      msg = 'You cried. Let it all out.';
+      tone = 'normal';
+      break;
+    case 'conjugal':
+      next.stats.happiness = clampStat(next.stats.happiness + 10);
+      msg = 'You arranged a conjugal visit.';
+      tone = 'good';
+      break;
+    case 'infirmary':
+      next.stats.health = clampStat(next.stats.health + 15);
+      msg = 'You visited the infirmary and got medical attention.';
+      tone = 'good';
+      break;
+    case 'steal_uniform':
+      if (Math.random() < 0.35) {
+        next.prison = null;
+        next.hasCriminalRecord = true;
+        next.isFugitive = true;
+        next.fugitiveDanger = 100;
+        escaped = true;
+        msg = "You stole a guard's uniform and walked right out! You are now on the run.";
+        tone = 'milestone';
+      } else {
+        p.sentenceMonths += 12;
+        p.conduct = Math.max(0, (p.conduct ?? 50) - 10);
+        p.yearsLeft = Math.ceil(Math.max(0, p.sentenceMonths - (p.monthsServed ?? 0)) / 12);
+        msg = "Failed to steal guard's uniform! +1 year added to sentence.";
+        tone = 'bad';
+      }
+      break;
+    case 'game_day_100':
+      next.stats.health = clampStat(Math.max(0, next.stats.health - 15));
+      p.conduct = Math.max(0, (p.conduct ?? 50) - 10);
+      msg = 'Game Day: You gave 100% effort and beat the humongous inmate at chess. He was furious and attacked you!';
+      tone = 'bad';
+      break;
+    case 'game_day_try':
+      next.stats.happiness = clampStat(Math.max(0, next.stats.happiness - 5));
+      msg = 'Game Day: You tried, but not too hard. You lost to the humongous inmate at chess. He let you walk away.';
+      tone = 'normal';
+      break;
+    case 'game_day_0':
+      next.stats.happiness = clampStat(Math.min(100, next.stats.happiness + 5));
+      p.respect = Math.min(100, (p.respect ?? 0) + 5);
+      msg = 'Game Day: You gave 0% effort and let the humongous inmate win at chess. He was happy and now respects you.';
+      tone = 'good';
+      break;
+  }
+
+  if (next.prison) p.lastEventText = msg;
+  next.logs.push({
+    id: `log_pextra_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🔒 ${msg}`,
+    tone,
+  });
+  return { state: next, ok: tone !== 'bad', msg, tone, escaped };
+}
+
+export function applyBitlifeEscapeGridOutcome(
+  prev: SimState,
+  outcome: 'start' | 'caught' | 'escaped'
+): { state: SimState; ok: boolean; msg: string; grid?: EscapeGridState } {
+  if (!prev.prison?.inPrison) return { state: prev, ok: false, msg: 'Not in prison.' };
+  const next: SimState = structuredClone(prev);
+  const p = ensurePrisonDetails(next.prison!);
+  const agePrefix = formatAgeLabel(next.age, next.months);
+
+  if (outcome === 'start') {
+    const res = startBitlifeEscapeAttempt(p, next.age);
+    if (!res.ok) {
+      p.lastEventText = res.msg;
+      next.logs.push({
+        id: `log_egrid_cap_${Date.now()}`,
+        age: next.age,
+        months: next.months,
+        text: `${agePrefix}: ${res.msg}`,
+        tone: 'bad',
+      });
+    }
+    return { state: next, ok: res.ok, msg: res.msg, grid: res.grid };
+  }
+
+  if (outcome === 'caught') {
+    p.conduct = Math.max(0, (p.conduct ?? 50) - 20);
+    p.sentenceMonths += 12;
+    p.yearsLeft = Math.ceil(Math.max(0, p.sentenceMonths - (p.monthsServed ?? 0)) / 12);
+    const msg = 'Escape FAILED: Caught by guard. +12 months added. Behaviour down.';
+    p.lastEventText = msg;
+    next.logs.push({
+      id: `log_egrid_fail_${Date.now()}`,
+      age: next.age,
+      months: next.months,
+      text: `${agePrefix}: ${msg}`,
+      tone: 'bad',
+    });
+    return { state: next, ok: false, msg };
+  }
+
+  // escaped
+  next.prison = null;
+  next.hasCriminalRecord = true;
+  next.isFugitive = true;
+  next.fugitiveDanger = 100;
+  const msg = 'You ESCAPED prison! You are now on the run.';
+  next.logs.push({
+    id: `log_egrid_win_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: ${msg}`,
+    tone: 'milestone',
+  });
+  return { state: next, ok: true, msg };
 }
 
 export function resolveChildLunchChoice(

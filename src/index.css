@@ -590,3 +590,42 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Clean grey brick-gradient category strip for pop-up cards */
+.bitlife-banner {
+  background-color: #c7ccd2;
+  background-image:
+    linear-gradient(90deg, rgba(250, 249, 246, 0.96) 0%, rgba(226, 229, 233, 0.72) 40%, rgba(132, 138, 146, 0.88) 76%, rgba(105, 111, 118, 0.96) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 1px,
+      transparent 1px,
+      transparent 10px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.2) 0px,
+      rgba(255, 255, 255, 0.2) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+}
+
+.bitlife-choice-btn {
+  background-color: #0f77ce;
+  color: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #b5bcc4;
+  transition: background-color 120ms ease, transform 100ms ease, box-shadow 100ms ease;
+}
+
+.bitlife-choice-btn:hover:not(:disabled) {
+  background-color: #0c66b3;
+}
+
+.bitlife-choice-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #b5bcc4;
+}
+

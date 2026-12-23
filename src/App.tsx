@@ -185,7 +185,11 @@ import {
   buyGroceryItem,
   buyHouseListing,
   buyOrEquipWeapon,
+  applyBitlifeEscapeGridOutcome,
+  performBitlifePrisonExtraAction,
+  askThaboForFreeSpoon,
   buyPrisonCatalogItem,
+  transferBankToCommissary,
   buyStockShares,
   changePlayerSchool,
   choosePrisonGang,
@@ -410,7 +414,7 @@ function migrateSavedState(raw: string): SimState | null {
     const totalRawMonths = rawAge * 12 + rawMonths;
     let migratedAge = Math.floor(totalRawMonths / 12);
     let migratedMonths = totalRawMonths % 12;
-    if (migratedAge >= 6) {
+    if (migratedAge < 12) {
       migratedMonths = 0;
     } else if (migratedMonths < 3) {
       migratedMonths = 0;
@@ -881,16 +885,16 @@ export default function App() {
   const isLogNearBottom = useCallback(() => {
     const el = logMainRef.current;
     if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight <= 100;
+    return el.scrollTop <= 100;
   }, []);
 
   const scrollLogToBottom = useCallback((force = false) => {
     requestAnimationFrame(() => {
       const el = logMainRef.current;
       if (!el) return;
-      if (force || el.scrollHeight - el.scrollTop - el.clientHeight <= 100) {
+      if (force || el.scrollTop <= 100) {
         el.scrollTo({
-          top: el.scrollHeight,
+          top: 0,
           behavior: 'smooth',
         });
         setHasNewEntriesBelow(false);
@@ -941,7 +945,7 @@ export default function App() {
     if (activeTab === 'LOG') {
       requestAnimationFrame(() => {
         if (logMainRef.current) {
-          logMainRef.current.scrollTop = logMainRef.current.scrollHeight;
+          logMainRef.current.scrollTop = 0;
         }
       });
     }
@@ -1333,7 +1337,7 @@ export default function App() {
             if (target) {
               target.scrollIntoView({ behavior: 'smooth', block: 'center' });
             } else if (container) {
-              container.scrollTop = container.scrollHeight;
+              container.scrollTop = 0;
             }
           }, 50);
           return;
@@ -1401,9 +1405,9 @@ export default function App() {
       if (!container) return;
       const items = container.querySelectorAll('[data-storyline-log="true"]');
       if (items.length > 0) {
-        items[items.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        items[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
       } else {
-        container.scrollTop = container.scrollHeight;
+        container.scrollTop = 0;
       }
     }, 60);
   }, []);
@@ -1432,7 +1436,7 @@ export default function App() {
     window.setTimeout(() => {
       const container = logMainRef.current;
       if (container) {
-        container.scrollTop = container.scrollHeight;
+        container.scrollTop = 0;
       }
     }, 60);
   };
@@ -1709,11 +1713,11 @@ export default function App() {
   }, []);
 
   const deathSoundSrc =
-    deathSound === 'church_bell'
+    (deathSound === 'church_bell'
       ? getChurchBellDataUri()
       : deathSound === 'custom_voice' && customDeathSoundUrl.trim()
       ? customDeathSoundUrl.trim()
-      : SAD_TROMBONE_URL;
+      : SAD_TROMBONE_URL) || undefined;
 
   const playDeathSound = useCallback(() => {
     if (isMuted) return;
@@ -1820,12 +1824,13 @@ export default function App() {
   const faintStatBorder = 'border-slate-200';
   const moneyGreen = 'text-[#16A34A]';
 
-  // Exact video stats: ALWAYS bright green #22C55E on pure black #000000
+  const getStatBarColor = (val: number) =>
+    val >= 60 ? 'bg-[#4EA336]' : val >= 30 ? 'bg-[#E59A1E]' : 'bg-[#D93829]';
   const statMeters = [
-    { label: 'Happiness', emoji: '😊', value: sim.stats.happiness, barColor: 'bg-[#22C55E]' },
-    { label: 'Health', emoji: '❤️', value: sim.stats.health, barColor: 'bg-[#22C55E]' },
-    { label: 'Smarts', emoji: '🧠', value: sim.stats.smarts, barColor: 'bg-[#22C55E]' },
-    { label: 'Looks', emoji: '✨', value: sim.stats.looks, barColor: 'bg-[#22C55E]' },
+    { label: 'Happiness', emoji: '😊', value: sim.stats.happiness, barColor: getStatBarColor(sim.stats.happiness) },
+    { label: 'Health', emoji: '❤️', value: sim.stats.health, barColor: getStatBarColor(sim.stats.health) },
+    { label: 'Smarts', emoji: '🧠', value: sim.stats.smarts, barColor: getStatBarColor(sim.stats.smarts) },
+    { label: 'Looks', emoji: '✨', value: sim.stats.looks, barColor: getStatBarColor(sim.stats.looks) },
   ];
 
   const ageLabel = formatAgeLabel(sim.age, sim.months);
@@ -1945,7 +1950,7 @@ export default function App() {
 
   return (
     <div id="mzansi-app-shell" className={`h-[100dvh] flex flex-col overflow-hidden overflow-x-hidden font-sans bg-[#F3F4F6]`}>
-      <audio id="deathSound" src={deathSoundSrc} preload="auto" />
+      {deathSoundSrc && <audio id="deathSound" src={deathSoundSrc} preload="auto" />}
       <ActionEffectsOverlay />
       {soundToast && (
         <div
@@ -2328,6 +2333,35 @@ export default function App() {
                 tone: 'milestone',
               });
             }}
+            onExtraPrisonAction={(actionId) => {
+              const res = performBitlifePrisonExtraAction(sim, actionId);
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              setNotice(res.msg);
+              if (res.escaped || !res.state.prison?.inPrison) {
+                setPrisonOpen(false);
+                soundFX.playAgeChime();
+              } else if (res.tone === 'bad') {
+                soundFX.playWarningTone();
+              } else {
+                soundFX.playSuccessChord();
+              }
+            }}
+            onEscapeGridOutcome={(outcome) => {
+              const res = applyBitlifeEscapeGridOutcome(sim, outcome);
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              if (outcome !== 'start') {
+                setNotice(res.msg);
+              }
+              if (outcome === 'escaped') {
+                soundFX.playAgeChime();
+                window.setTimeout(() => setPrisonOpen(false), 900);
+              } else if (!res.ok) {
+                soundFX.playWarningTone();
+              }
+              return { ok: res.ok, msg: res.msg, grid: res.grid };
+            }}
             onResolveStoryChoice={(logId: string, choiceId: string) => {
               const nextSim = resolveInlineChoice(sim, logId, choiceId);
               setSim(nextSim);
@@ -2353,68 +2387,12 @@ export default function App() {
                   setHasNewEntriesBelow(false);
                 }
               }}
-              className="flex-1 min-h-0 overflow-y-auto px-3 py-2 journal-scroll bg-[#FFFFFF] rounded-[12px]"
+              id="lifeLog"
+              className="flex-1 min-h-0 overflow-y-auto p-[10px] journal-scroll bg-[#FFFFFF] text-[#000000] text-left rounded-[10px]"
             >
-              {sim.logs.length > visibleLogLimit && (
-                <button
-                  type="button"
-                  onClick={() => setVisibleLogLimit((n) => n + 20)}
-                  className="w-full mb-2 py-1.5 rounded-[8px] bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[11.5px] font-bold text-[#1E3A8A]"
-                >
-                  Show older entries ({sim.logs.length - visibleLogLimit} more)
-                </button>
-              )}
-              <div className="pb-1 divide-y divide-[#E5E7EB]">
-                {sim.logs.slice(Math.max(0, sim.logs.length - visibleLogLimit)).map((entry, idx, arr) => {
-                  const prevEntry = idx > 0 ? arr[idx - 1] : null;
-                  const showAgeHeader =
-                    !prevEntry ||
-                    entry.age !== prevEntry.age ||
-                    (entry.months ?? 0) !== (prevEntry.months ?? 0);
-                  const entryMonths = entry.months ?? 0;
-                  const strippedEvent = entry.text
-                    .replace(/^Age:\s*\d+\s*(?:years?|months?)(?:[,\s]+\d+\s*months?)?\s*[:\-]\s*/i, '')
-                    .replace(/^Age [^:\-]+[:\-]\s*/, '');
-                  const ageStr =
-                    entryMonths > 0
-                      ? `Age: ${entry.age} Years, ${entryMonths} Months`
-                      : `Age: ${entry.age} Years`;
-                  return (
-                    <div
-                      key={entry.id}
-                      data-storyline-log={entry.isStorylineThread ? 'true' : undefined}
-                      className="py-1"
-                    >
-                      {showAgeHeader && (
-                        <div className="pb-0.5 text-[14px] font-bold text-[#1E3A8A] leading-tight">
-                          {ageStr}
-                        </div>
-                      )}
-                      <p className="text-[13px] leading-[1.35] text-[#000000] text-left break-words pl-0.5 pr-1">
-                        <SlangText
-                          text={strippedEvent}
-                          languageMode={languageMode}
-                          darkSurface={false}
-                        />
-                      </p>
-                      {entry.effects && entry.effects.length > 0 && (
-                        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11.5px] font-semibold tabular-nums">
-                          {entry.effects.map((eff, ei) => (
-                            <span
-                              key={`${entry.id}-eff-${ei}`}
-                              className={eff.positive ? 'text-[#16A34A]' : 'text-[#DC2626]'}
-                            >
-                              {eff.label}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
+              <div className="pb-1 text-left">
                 {!sim.alive && (
-                  <div className="mt-4 pt-3 border-t space-y-2 border-slate-200">
+                  <div className="mb-3 pb-3 border-b space-y-2 border-slate-200">
                     <p className="text-base font-bold text-[#111827]">
                       Game Over — You died at {ageLabel} 💀
                     </p>
@@ -2441,7 +2419,70 @@ export default function App() {
                     </div>
                   </div>
                 )}
+
+                {(() => {
+                  const visibleLogs = sim.logs.slice(Math.max(0, sim.logs.length - visibleLogLimit));
+                  const groupedByAge = new Map<number, typeof visibleLogs>();
+                  for (const entry of visibleLogs) {
+                    const bucket = groupedByAge.get(entry.age);
+                    if (bucket) {
+                      bucket.push(entry);
+                    } else {
+                      groupedByAge.set(entry.age, [entry]);
+                    }
+                  }
+                  return Array.from(groupedByAge.entries())
+                    .sort((a, b) => b[0] - a[0])
+                    .map(([ageYears, items], groupIdx) => (
+                      <section key={`age-group-${ageYears}`} className={groupIdx === 0 ? 'mt-0' : 'mt-[15px]'}>
+                        <div className="text-[#1e40ff] font-bold text-[17px] leading-[1.3] mb-[2px]">
+                          {`Age: ${ageYears} ${ageYears === 1 ? 'year' : 'years'}`}
+                        </div>
+                        {items.map((entry) => {
+                          const strippedEvent = entry.text
+                            .replace(/^Age:?\s*\d+\s*(?:years?|months?)(?:[,\s]+\d+\s*months?)?\s*[:\-]\s*/i, '')
+                            .replace(/^Age [^:\-]+[:\-]\s*/, '');
+                          return (
+                            <div
+                              key={entry.id}
+                              data-storyline-log={entry.isStorylineThread ? 'true' : undefined}
+                              className="my-[3px]"
+                            >
+                              <p className="text-[15px] leading-[1.4] text-[#000000] text-left break-words">
+                                <SlangText
+                                  text={strippedEvent}
+                                  languageMode={languageMode}
+                                  darkSurface={false}
+                                />
+                              </p>
+                              {entry.effects && entry.effects.length > 0 && (
+                                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11.5px] font-semibold tabular-nums">
+                                  {entry.effects.map((eff, ei) => (
+                                    <span
+                                      key={`${entry.id}-eff-${ei}`}
+                                      className={eff.positive ? 'text-[#16A34A]' : 'text-[#DC2626]'}
+                                    >
+                                      {eff.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </section>
+                    ));
+                })()}
               </div>
+              {sim.logs.length > visibleLogLimit && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleLogLimit((n) => n + 20)}
+                  className="w-full mt-2 py-1.5 rounded-[8px] bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[11.5px] font-bold text-[#1E3A8A]"
+                >
+                  Show older entries ({sim.logs.length - visibleLogLimit} more)
+                </button>
+              )}
             </main>
 
             {sim.alive && sim.prison?.inPrison && (
@@ -2466,11 +2507,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => scrollLogToBottom(true)}
-                className={`absolute left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#1E3A8A] text-white text-[11px] font-bold shadow z-20 ${
-                  sim.alive && sim.prison?.inPrison ? 'bottom-[56px]' : 'bottom-3'
-                }`}
+                className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#1E3A8A] text-white text-[11px] font-bold shadow z-20"
               >
-                ↓ New entries
+                ↑ New entries
               </button>
             )}
           </div>
@@ -2584,6 +2623,44 @@ export default function App() {
               if (!res.ok) soundFX.playWarningTone();
               else soundFX.playCashSound();
             }}
+            onFreeSpoon={() => {
+              const res = askThaboForFreeSpoon(sim);
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              setNotice(res.msg);
+              if (!res.ok) soundFX.playWarningTone();
+              else soundFX.playSuccessChord();
+            }}
+            onTransferFromBank={(amount, toastOverride) => {
+              const res = transferBankToCommissary(sim, amount);
+              if (res.ok) {
+                setSim(res.state);
+                saveStateImmediately(res.state);
+                setNotice(toastOverride ?? res.msg);
+                soundFX.playCashSound();
+              } else {
+                soundFX.playWarningTone();
+              }
+              return { ok: res.ok, msg: res.msg };
+            }}
+            onWorkShift={() => {
+              const res = workPrisonJobShift(sim);
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              setNotice(res.msg);
+              if (res.tone === 'bad') soundFX.playWarningTone();
+              else soundFX.playCashSound();
+            }}
+            onFamilyVisit={() => {
+              const res = performPrisonModeActivity(sim, 'family_visiting');
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              setNotice(res.msg);
+              if (res.tone === 'bad') soundFX.playWarningTone();
+              else soundFX.playCashSound();
+            }}
+            onOpenJobs={() => setActiveTab('SCHOOL')}
+            onBack={() => setActiveTab('LOG')}
           />
         )}
 
@@ -3772,13 +3849,16 @@ export default function App() {
               <div className="text-xs font-black uppercase tracking-wider text-white/75">Core Stats</div>
               {statMeters.map((m) => (
                 <div key={m.label} className="flex items-center gap-2 text-xs">
-                  <span className="w-[90px] shrink-0 font-bold text-white/90">
+                  <span className="w-[90px] shrink-0 font-bold text-white/95">
                     {m.emoji} {m.label}
                   </span>
-                  <div className="flex-1 h-3 rounded-full bg-white/10 overflow-hidden">
-                    <div className={`h-full rounded-full ${m.barColor}`} style={{ width: `${m.value}%` }} />
+                  <div className="flex-1 h-[13px] rounded-[2px] bg-[#23272E] overflow-hidden">
+                    <div
+                      className={`h-full transition-[width] duration-300 ease-out ${m.barColor}`}
+                      style={{ width: `${m.value}%` }}
+                    />
                   </div>
-                  <span className="w-10 text-right font-mono font-bold tabular-nums">{m.value}%</span>
+                  <span className="w-10 text-right font-bold tabular-nums text-white">{m.value}%</span>
                 </div>
               ))}
             </div>
@@ -3878,23 +3958,23 @@ export default function App() {
           </main>
         )}
 
-        {/* [3] STATS SECTION - PURE BLACK #000000, SMOOTH 0.3s CSS TRANSITION */}
+        {/* [3] STATS SECTION - PURE BLACK #000000 WITH FLAT COLOR-CODED BAR GRAPHS */}
         {!activeJobTrial && activeTab === 'LOG' && !(prisonOpen && sim.prison?.inPrison && sim.alive) && (
-          <section className="px-2.5 py-1.5 border-t border-[#1F2937] shrink-0 bg-[#000000] text-[#FFFFFF]">
-            <div className="space-y-1">
+          <section className="px-3 py-2 border-t border-[#1F2937] shrink-0 bg-[#000000] text-[#FFFFFF]">
+            <div className="space-y-1.5">
               {statMeters.map((m) => (
-                <div key={m.label} className="flex items-center gap-2 text-[12px] leading-none">
-                  <span className="w-[88px] shrink-0 font-semibold text-[#FFFFFF] flex items-center gap-1">
-                    <span aria-hidden="true" className="text-[12px]">{m.emoji}</span>
+                <div key={m.label} className="flex items-center gap-2.5 text-[12.5px] leading-none">
+                  <span className="w-[94px] shrink-0 font-bold text-[#FFFFFF] flex items-center justify-between pr-0.5">
                     <span>{m.label}</span>
+                    <span aria-hidden="true" className="text-[13px]">{m.emoji}</span>
                   </span>
-                  <div className="flex-1 h-[10px] rounded-full overflow-hidden bg-[#374151]">
+                  <div className="flex-1 h-[13px] rounded-[2px] overflow-hidden bg-[#23272E]">
                     <div
-                      className="h-full rounded-full transition-[width] duration-300 ease-out bg-[#22C55E]"
+                      className={`h-full transition-[width] duration-300 ease-out ${m.barColor}`}
                       style={{ width: `${m.value}%` }}
                     />
                   </div>
-                  <span className="w-9 text-right font-bold text-[#FFFFFF] tabular-nums shrink-0 text-[12px]">
+                  <span className="w-10 text-right font-bold text-[#FFFFFF] tabular-nums shrink-0 text-[12.5px]">
                     {m.value}%
                   </span>
                 </div>
@@ -3941,6 +4021,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setPrisonOpen(false);
+              closeAllModals(false);
               setActiveTab((t) => (t === 'ASSETS' ? 'LOG' : 'ASSETS'));
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-0.5 ${
@@ -4680,7 +4761,7 @@ export default function App() {
         </div>
       )}
 
-      {socialMediaOpen && sim.alive && (
+      {socialMediaOpen && sim.alive && !(activeTab === 'ASSETS' && sim.prison?.inPrison) && (
         <SocialMediaModal
           sim={sim}
           onUpdateSim={(next) => {

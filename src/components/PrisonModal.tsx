@@ -1,9 +1,16 @@
 import React, { useRef, useState } from 'react';
 import {
+  BitlifePrisonExtraActionId,
   ensurePrisonDetails,
+  ESCAPE_GRID_COLS,
+  ESCAPE_GRID_ROWS,
+  ESCAPE_GRID_WALLS,
+  EscapeDirection,
+  EscapeGridState,
   EscapeMethodId,
   formatPrisonSentenceLeft,
   formatRand,
+  moveBitlifeEscapePlayer,
   PrisonGangId,
   PrisonInmate,
   PrisonTabActionId,
@@ -23,6 +30,8 @@ interface PrisonModalProps {
   onBossJob: (accept: boolean) => void;
   onGangOrder: (fightNow: boolean) => void;
   onEscapeMethod: (method: EscapeMethodId) => void;
+  onExtraPrisonAction?: (actionId: BitlifePrisonExtraActionId) => void;
+  onEscapeGridOutcome?: (outcome: 'start' | 'caught' | 'escaped') => { ok: boolean; msg: string; grid?: EscapeGridState };
   onResolveStoryChoice?: (logId: string, choiceId: string) => void;
   onClose: () => void;
 }
@@ -38,12 +47,57 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
   onBossJob,
   onGangOrder,
   onEscapeMethod,
+  onExtraPrisonAction,
+  onEscapeGridOutcome,
   onResolveStoryChoice,
   onClose,
 }) => {
   const [subMenu, setSubMenu] = useState<PrisonSubMenu>('main');
   const [escapeInfoCollapsed, setEscapeInfoCollapsed] = useState(false);
+  const [escapeGridOpen, setEscapeGridOpen] = useState(false);
+  const [escapeGrid, setEscapeGrid] = useState<EscapeGridState | null>(null);
+  const [escapeGridMsg, setEscapeGridMsg] = useState<string | null>(null);
+  const [gameDayOpen, setGameDayOpen] = useState(false);
   const escapeMethodsRef = useRef<HTMLDivElement | null>(null);
+
+  const handleGameDayChoice = (choice: '100' | 'try' | '0' | 'random') => {
+    const pick =
+      choice === 'random'
+        ? (['100', 'try', '0'] as const)[Math.floor(Math.random() * 3)]
+        : choice;
+    setGameDayOpen(false);
+    const actionMap = {
+      '100': 'game_day_100',
+      try: 'game_day_try',
+      '0': 'game_day_0',
+    } as const;
+    onExtraPrisonAction?.(actionMap[pick]);
+  };
+
+  const openEscapeGrid = () => {
+    if (!onEscapeGridOutcome) return;
+    const res = onEscapeGridOutcome('start');
+    if (!res.ok || !res.grid) {
+      setEscapeGridMsg(res.msg);
+      return;
+    }
+    setEscapeGrid(res.grid);
+    setEscapeGridMsg(null);
+    setEscapeGridOpen(true);
+  };
+
+  const handleEscapeMove = (dir: EscapeDirection) => {
+    if (!escapeGrid || escapeGrid.caught || escapeGrid.escaped) return;
+    const res = moveBitlifeEscapePlayer(escapeGrid, dir);
+    setEscapeGrid(res.grid);
+    if (res.grid.caught) {
+      setEscapeGridMsg(res.msg ?? 'Escape FAILED: Caught by guard. +12 months added. Behaviour down.');
+      onEscapeGridOutcome?.('caught');
+    } else if (res.grid.escaped) {
+      setEscapeGridMsg(res.msg ?? 'You ESCAPED prison! You are now on the run.');
+      onEscapeGridOutcome?.('escaped');
+    }
+  };
 
   if (!sim.prison || !sim.prison.inPrison) return null;
   const prison = ensurePrisonDetails({ ...sim.prison });
@@ -468,6 +522,81 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
             </div>
             <span className="text-[16px] text-[#FCA5A5] shrink-0">›</span>
           </button>
+
+          {/* ADD ONLY: EXTRA BITLIFE PRISON ACTIONS */}
+          {onExtraPrisonAction && (
+            <div className="mt-1 rounded-[12px] bg-[#1E293B] border border-white/15 p-3 flex flex-col gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                More Prison Actions
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onExtraPrisonAction('appeal')}
+                  className="min-h-[42px] px-2.5 py-1.5 rounded-[10px] bg-[#334155] hover:bg-[#475569] text-[12px] font-bold text-white text-left"
+                >
+                  ⚖️ Appeal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExtraPrisonAction('bribe')}
+                  className="min-h-[42px] px-2.5 py-1.5 rounded-[10px] bg-[#334155] hover:bg-[#475569] text-[12px] font-bold text-white text-left"
+                >
+                  💵 Bribe Guard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExtraPrisonAction('cry')}
+                  className="min-h-[42px] px-2.5 py-1.5 rounded-[10px] bg-[#334155] hover:bg-[#475569] text-[12px] font-bold text-white text-left"
+                >
+                  😭 Cry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExtraPrisonAction('conjugal')}
+                  className="min-h-[42px] px-2.5 py-1.5 rounded-[10px] bg-[#334155] hover:bg-[#475569] text-[12px] font-bold text-white text-left"
+                >
+                  ❤️ Conjugal Visit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExtraPrisonAction('infirmary')}
+                  className="min-h-[42px] px-2.5 py-1.5 rounded-[10px] bg-[#334155] hover:bg-[#475569] text-[12px] font-bold text-white text-left"
+                >
+                  🏥 Infirmary
+                </button>
+                <button
+                  type="button"
+                  disabled={blockedFromActions}
+                  onClick={openEscapeGrid}
+                  className={`min-h-[42px] px-2.5 py-1.5 rounded-[10px] text-[12px] font-bold text-left ${
+                    blockedFromActions
+                      ? 'bg-[#334155]/40 text-white/40 cursor-not-allowed'
+                      : 'bg-[#e11d48] hover:bg-[#be123c] text-white'
+                  }`}
+                >
+                  🧩 Escape Grid
+                </button>
+                <button
+                  type="button"
+                  disabled={blockedFromActions}
+                  onClick={() => setGameDayOpen(true)}
+                  className={`col-span-2 min-h-[42px] px-2.5 py-1.5 rounded-[10px] text-[12px] font-bold text-center ${
+                    blockedFromActions
+                      ? 'bg-[#334155]/40 text-white/40 cursor-not-allowed'
+                      : 'bg-[#1e7ac8] hover:bg-[#1967ab] text-white'
+                  }`}
+                >
+                  ♟️ Game Day (Chess)
+                </button>
+              </div>
+              {escapeGridMsg && !escapeGridOpen && (
+                <div className="text-[11.5px] font-bold text-[#FCA5A5] leading-snug">
+                  {escapeGridMsg}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -720,6 +849,20 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
             </div>
           )}
 
+          {/* ADD ONLY: PLAYABLE BITLIFE ESCAPE GRID LAUNCH BUTTON */}
+          {onEscapeGridOutcome && (
+            <button
+              type="button"
+              onClick={openEscapeGrid}
+              className="w-full min-h-[54px] px-3.5 py-2.5 rounded-[12px] bg-[#e11d48] hover:bg-[#be123c] border border-white/20 text-left box-border"
+            >
+              <div className="text-[14px] font-bold text-white">🧩 Play Escape Grid (BitLife)</div>
+              <div className="text-[12px] text-white/90 leading-snug break-words">
+                Outsmart the guard (he moves 2 steps horizontally first) or steal his uniform
+              </div>
+            </button>
+          )}
+
           {/* Escape Methods List (clean vertical stack, ZERO overlap) */}
           <div ref={escapeMethodsRef} className="flex flex-col gap-2.5 w-full">
             <button
@@ -765,6 +908,184 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
                 Needs: Laundry Job + Small Thabo Friend + Civilian Clothes
               </div>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ADD ONLY: BITLIFE ESCAPE GRID POPUP */}
+      {escapeGridOpen && escapeGrid && (
+        <div
+          id="escapePopupADD"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Escape"
+          className="fixed inset-0 z-[200] bg-black/70 flex items-center justify-center p-4"
+        >
+          <div className="w-[92%] max-w-[380px] rounded-[15px] bg-white text-black p-[15px] text-center shadow-[0_0_20px_rgba(0,0,0,0.6)] flex flex-col gap-2.5">
+            <b className="text-[18px] text-[#7a1a1a]">Escape</b>
+            <p className="text-[13px] text-slate-700 leading-snug">
+              The guard moves twice for every move you make. He will only make moves towards you and will try to walk horizontally first.
+            </p>
+
+            {/* 7 x 5 Escape Grid */}
+            <div
+              id="escapeGridADD"
+              className="grid grid-cols-7 gap-[2px] my-1 bg-slate-300 p-[3px] rounded-[8px]"
+            >
+              {Array.from({ length: ESCAPE_GRID_ROWS * ESCAPE_GRID_COLS }).map((_, idx) => {
+                const x = idx % ESCAPE_GRID_COLS;
+                const y = Math.floor(idx / ESCAPE_GRID_COLS);
+                const isWall = ESCAPE_GRID_WALLS.some(([wx, wy]) => wx === x && wy === y);
+                const isPlayer = escapeGrid.playerX === x && escapeGrid.playerY === y;
+                const isGuard = escapeGrid.guardX === x && escapeGrid.guardY === y;
+                const isExit = escapeGrid.exitX === x && escapeGrid.exitY === y;
+                return (
+                  <div
+                    key={`cell-${x}-${y}`}
+                    className={`aspect-square rounded-[4px] flex items-center justify-center text-[18px] leading-none select-none ${
+                      isWall
+                        ? 'bg-slate-700'
+                        : isExit
+                        ? 'bg-emerald-500 text-white'
+                        : isGuard
+                        ? 'bg-red-100'
+                        : isPlayer
+                        ? 'bg-amber-100'
+                        : 'bg-white'
+                    }`}
+                  >
+                    {isPlayer ? '🏃' : isGuard ? '👮' : isExit ? '🚪' : isWall ? '🧱' : ''}
+                  </div>
+                );
+              })}
+            </div>
+
+            {escapeGridMsg && (
+              <div
+                className={`rounded-[8px] px-2.5 py-2 text-[12.5px] font-bold ${
+                  escapeGrid.escaped
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {escapeGridMsg}
+              </div>
+            )}
+
+            {/* Exact red #e11d48 directional controls */}
+            <div className="flex justify-center gap-[5px]">
+              <button
+                type="button"
+                disabled={escapeGrid.caught || escapeGrid.escaped}
+                onClick={() => handleEscapeMove('left')}
+                className="bg-[#e11d48] hover:bg-[#be123c] disabled:opacity-40 text-white px-[15px] py-[10px] rounded-[8px] text-[15px] font-bold"
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                disabled={escapeGrid.caught || escapeGrid.escaped}
+                onClick={() => handleEscapeMove('up')}
+                className="bg-[#e11d48] hover:bg-[#be123c] disabled:opacity-40 text-white px-[15px] py-[10px] rounded-[8px] text-[15px] font-bold"
+              >
+                ▲
+              </button>
+              <button
+                type="button"
+                disabled={escapeGrid.caught || escapeGrid.escaped}
+                onClick={() => handleEscapeMove('down')}
+                className="bg-[#e11d48] hover:bg-[#be123c] disabled:opacity-40 text-white px-[15px] py-[10px] rounded-[8px] text-[15px] font-bold"
+              >
+                ▼
+              </button>
+              <button
+                type="button"
+                disabled={escapeGrid.caught || escapeGrid.escaped}
+                onClick={() => handleEscapeMove('right')}
+                className="bg-[#e11d48] hover:bg-[#be123c] disabled:opacity-40 text-white px-[15px] py-[10px] rounded-[8px] text-[15px] font-bold"
+              >
+                ▶
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEscapeGridOpen(false);
+                onExtraPrisonAction?.('steal_uniform');
+              }}
+              className="bg-[#1e40ff] hover:bg-[#1e3a8a] text-white w-full p-[10px] rounded-[10px] text-[14px] font-bold mt-1"
+            >
+              Steal a guard&apos;s uniform!
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEscapeGridOpen(false)}
+              className="mt-1 py-1 text-[13px] font-semibold text-slate-600 hover:text-slate-900"
+            >
+              {escapeGrid.caught || escapeGrid.escaped ? 'Close' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ADD ONLY: GAME DAY (CHESS) POPUP */}
+      {gameDayOpen && (
+        <div
+          id="gameDayPopupADD"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game Day"
+          className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4"
+        >
+          <div className="bg-[#FAF9F6] w-[90%] max-w-[360px] rounded-[20px] overflow-hidden border-[3px] border-[#8E9298] text-center pt-5 pb-5 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+            <div className="bitlife-banner h-[40px] w-full px-4 flex items-center justify-end">
+              <span className="text-[18px] font-bold italic text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">
+                Prison
+              </span>
+            </div>
+            <div className="px-6 pt-5 flex flex-col items-center gap-3.5">
+              <div className="text-[#4A0A0E] text-[22px] font-extrabold leading-tight">
+                ♟️ Game Day
+              </div>
+              <div className="text-[#4A0A0E] text-[16px] leading-[1.45]">
+                While playing chess with a humongous inmate, he tells you that bad things happen when he loses.
+              </div>
+              <div className="text-[#4A0A0E] text-[16px] font-medium">
+                What will you do?
+              </div>
+              <div className="w-full flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleGameDayChoice('100')}
+                  className="bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium"
+                >
+                  100% effort
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGameDayChoice('try')}
+                  className="bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium"
+                >
+                  Try, but not too hard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGameDayChoice('0')}
+                  className="bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium"
+                >
+                  0% effort
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleGameDayChoice('random')}
+                className="text-[#0F77CE] hover:text-[#0C66B3] underline text-[15px] font-medium mt-1 bg-transparent border-0"
+              >
+                🎲 Surprise me!
+              </button>
+            </div>
           </div>
         </div>
       )}

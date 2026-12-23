@@ -133,47 +133,40 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
         aria-modal="true"
         aria-label={resolvedOutcome.title ?? 'Outcome'}
         onClick={handleDismiss}
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`relative w-[88%] max-w-[340px] max-h-[60dvh] rounded-[12px] bg-white text-[#111827] shadow-2xl overflow-hidden flex flex-col ${
+          className={`relative w-[90%] max-w-[360px] max-h-[82dvh] rounded-[20px] bg-[#FAF9F6] text-[#4A0A0E] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col pt-5 pb-5 ${
             closing ? 'animate-choice-pop-out' : 'animate-choice-slide-up'
           }`}
         >
-          {/* Dark Navy Header */}
-          <div className="bg-[#0A1931] px-2.5 py-1.5 flex items-center justify-between text-white shrink-0">
-            <button
-              type="button"
-              onClick={handleDismiss}
-              aria-label="Close"
-              className="w-5 h-5 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white"
-            >
-              <X className="w-3 h-3 stroke-[2.75]" />
-            </button>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-white">Life Event</span>
-            <span className="w-5" />
+          {/* Inset grey brick-gradient category strip */}
+          <div className="bitlife-banner h-[40px] w-full px-4 flex items-center justify-end shrink-0">
+            <span className="text-[18px] font-bold italic text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">
+              Life Event
+            </span>
           </div>
 
-          <div className="p-3 overflow-y-auto flex flex-col items-center text-center gap-2 bg-white text-[#000000]">
-            <h3 className="text-[15px] font-bold text-[#000000] leading-tight">
+          <div className="px-6 pt-5 overflow-y-auto flex flex-col items-center text-center gap-3.5">
+            <h3 className="text-[22px] font-extrabold text-[#4A0A0E] leading-tight">
               {resolvedOutcome.emoji ? `${resolvedOutcome.emoji} ` : ''}
               {resolvedOutcome.title ?? 'Result'}
             </h3>
 
-            <p className="text-[13px] text-[#000000] leading-[1.35]">
+            <p className="text-[16px] text-[#4A0A0E] leading-[1.45]">
               {resolvedOutcome.text}
             </p>
 
             {effects.length > 0 && (
-              <div className="w-full flex flex-wrap items-center justify-center gap-1">
+              <div className="w-full flex flex-wrap items-center justify-center gap-1.5">
                 {effects.map((eff) => (
                   <span
                     key={eff.label}
-                    className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums border ${
+                    className={`rounded-[4px] px-2 py-0.5 text-[12px] font-bold tabular-nums border ${
                       eff.positive
-                        ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
-                        : 'bg-red-50 text-[#DC2626] border-red-200'
+                        ? 'bg-[#EAF6E6] text-[#2E7D20] border-[#B6DFAA]'
+                        : 'bg-[#FDECEC] text-[#C62828] border-[#F2B8B5]'
                     }`}
                   >
                     {eff.label}
@@ -186,7 +179,7 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
               type="button"
               disabled={closing}
               onClick={handleDismiss}
-              className="w-full h-[40px] rounded-[8px] bg-[#22C55E] hover:bg-[#16A34A] px-3 text-[13px] font-bold text-white transition-all active:scale-[0.98]"
+              className="bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium mt-1"
             >
               OK
             </button>
@@ -204,13 +197,20 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
   const rawCat = pending.eventKey ?? '';
   const categoryLabel = friend
     ? 'Friend'
+    : /prison|cell|warder|inmate|parole|psl_/i.test(rawCat + ' ' + title)
+    ? 'Prison'
     : /school|study|grade|exam|teacher/i.test(rawCat + ' ' + title)
     ? 'School'
     : /parent|mom|dad|family|sibling/i.test(rawCat + ' ' + title)
     ? 'Family'
     : /race|car|drive|license/i.test(rawCat + ' ' + title)
     ? 'Driving'
+    : /job|work|boss|career|salary/i.test(rawCat + ' ' + title)
+    ? 'Career'
     : 'Life Event';
+
+  const getBarFill = (val: number) =>
+    val >= 60 ? 'bg-[#4EA336]' : val >= 30 ? 'bg-[#E59A1E]' : 'bg-[#D93829]';
 
   const handleSurpriseMe = () => {
     if (!pending.choices.length) return;
@@ -223,47 +223,52 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
     >
       <div
-        className={`relative w-[88%] max-w-[340px] max-h-[60dvh] rounded-[12px] bg-white text-[#111827] shadow-2xl overflow-hidden flex flex-col ${
+        className={`relative w-[90%] max-w-[360px] max-h-[84dvh] rounded-[20px] bg-[#FAF9F6] text-[#4A0A0E] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col pt-5 pb-5 ${
           closing ? 'animate-choice-pop-out' : 'animate-choice-slide-up'
         }`}
       >
-        {/* Dark Navy Header */}
-        <div className="bg-[#0A1931] px-2.5 py-1.5 flex items-center justify-between text-white shrink-0">
+        {/* Inset grey brick-gradient category strip */}
+        <div className="bitlife-banner h-[40px] w-full px-4 flex items-center justify-between shrink-0">
           {onDismissPending ? (
             <button
               type="button"
               onClick={() => onDismissPending(entry.id)}
               aria-label="Close Pop-up"
-              className="w-5 h-5 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white"
+              className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/25 flex items-center justify-center text-[#4A0A0E]"
             >
-              <X className="w-3 h-3 stroke-[2.75]" />
+              <X className="w-3.5 h-3.5 stroke-[2.75]" />
             </button>
           ) : (
-            <span className="w-5" />
+            <span className="w-6" />
           )}
-          <span className="text-[11px] font-bold uppercase tracking-wider text-white">{categoryLabel}</span>
-          <span className="w-5" />
+          <span className="text-[18px] font-bold italic text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">
+            {categoryLabel}
+          </span>
         </div>
 
-        <div className="p-3 overflow-y-auto flex flex-col items-center text-center gap-2 bg-white text-[#000000]">
-          <h3 className="text-[15px] font-bold text-[#000000] leading-tight">
+        <div className="px-6 pt-5 overflow-y-auto flex flex-col items-center text-center gap-3.5">
+          <h3 className="text-[22px] font-extrabold text-[#4A0A0E] leading-tight">
             {emoji ? `${emoji} ` : ''}
             {title}
           </h3>
 
-          <p className="text-[13px] text-[#000000] leading-[1.35]">
+          <p className="text-[16px] text-[#4A0A0E] leading-[1.45]">
             {storyText}
           </p>
 
-          {/* Compact Friend Stats */}
+          <div className="text-[16px] text-[#4A0A0E] font-medium">
+            What will you do?
+          </div>
+
+          {/* Flat rectangular stat bars matching screenshot style */}
           {friend && (
-            <div className="w-full rounded-[8px] bg-slate-50 border border-[#E5E7EB] p-2 text-left space-y-1 text-[11px]">
-              <div className="flex items-center justify-between font-bold text-[#000000]">
+            <div className="w-full rounded-[8px] bg-white border border-[#D4D8DE] p-2.5 text-left space-y-1.5 text-[12px]">
+              <div className="flex items-center justify-between font-bold text-[#4A0A0E]">
                 <span>{friend.name}</span>
-                <span className="text-slate-500 font-medium">
+                <span className="text-slate-600 font-medium text-[11px]">
                   {friend.gender} · {friend.age}y
                 </span>
               </div>
@@ -272,12 +277,15 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
                 { label: 'Smarts', val: friend.smarts },
                 { label: 'Craziness', val: friend.craziness },
               ].map((bar) => (
-                <div key={bar.label} className="flex items-center gap-2 text-[10.5px]">
-                  <span className="w-14 text-slate-600 font-semibold shrink-0">{bar.label}</span>
-                  <div className="flex-1 h-1.5 rounded-full bg-[#374151] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#22C55E]" style={{ width: `${bar.val}%` }} />
+                <div key={bar.label} className="flex items-center gap-2 text-[11.5px]">
+                  <span className="w-16 text-[#111827] font-bold shrink-0">{bar.label}</span>
+                  <div className="flex-1 h-[12px] rounded-[2px] bg-[#E2E5E9] overflow-hidden">
+                    <div
+                      className={`h-full transition-[width] duration-300 ${getBarFill(bar.val)}`}
+                      style={{ width: `${bar.val}%` }}
+                    />
                   </div>
-                  <span className="w-7 text-right font-mono font-bold text-[#000000] tabular-nums">
+                  <span className="w-8 text-right font-bold text-[#111827] tabular-nums">
                     {bar.val}%
                   </span>
                 </div>
@@ -285,32 +293,25 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
             </div>
           )}
 
-          {/* Stacked dark navy / green primary buttons & grey secondary */}
-          <div className="w-full flex flex-col gap-2">
-            {pending.choices.map((c, idx) => {
+          {/* Stacked crisp blue buttons with subtle grey bottom lip shadow */}
+          <div className="w-full flex flex-col gap-2.5">
+            {pending.choices.map((c) => {
               const hasHighRisk = Boolean(c.deathRisk && c.deathRisk >= 15);
-              const isSecondary =
-                !hasHighRisk && pending.choices.length > 1 && idx === pending.choices.length - 1;
-              const isPrimaryGreen = !hasHighRisk && idx === 0;
               return (
                 <button
                   key={c.id}
                   type="button"
                   disabled={closing}
                   onClick={() => onSelectChoice(entry.id, c.id)}
-                  className={`w-full min-h-[40px] rounded-[8px] px-3 py-1.5 text-[13px] font-bold transition-all active:scale-[0.98] flex flex-col items-center justify-center leading-tight ${
+                  className={
                     hasHighRisk
-                      ? 'bg-[#DC2626] hover:bg-[#B91C1C] text-white'
-                      : isPrimaryGreen
-                      ? 'bg-[#22C55E] hover:bg-[#16A34A] text-white'
-                      : isSecondary
-                      ? 'bg-[#E5E7EB] hover:bg-[#D1D5DB] text-[#111827]'
-                      : 'bg-[#0A1931] hover:bg-[#0F2340] text-white'
-                  }`}
+                      ? 'w-full min-h-[46px] rounded-[6px] bg-[#C62828] hover:bg-[#AD1F1F] text-white px-4 py-2.5 text-[16px] font-medium shadow-[0_3px_0_#9E9EA4] active:translate-y-[2px] transition-all flex flex-col items-center justify-center leading-tight'
+                      : 'bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium flex flex-col items-center justify-center leading-tight'
+                  }
                 >
                   <span>{c.label}</span>
                   {(c.deathRisk || c.jailRisk) && (
-                    <span className={`text-[9.5px] font-semibold leading-none mt-0.5 ${isSecondary ? 'text-[#374151]' : 'text-white/90'}`}>
+                    <span className="text-[11px] font-semibold leading-none mt-1 text-white/90">
                       {c.deathRisk ? `⚠️ ${c.deathRisk}% Death` : ''}
                       {c.deathRisk && c.jailRisk ? ' · ' : ''}
                       {c.jailRisk ? `🚓 ${c.jailRisk}% Jail` : ''}
@@ -321,13 +322,13 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
             })}
           </div>
 
-          {/* Small grey "Surprise me!" 11px */}
+          {/* Underlined blue "Surprise me!" link with dice */}
           <button
             type="button"
             onClick={handleSurpriseMe}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-700"
+            className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[#0F77CE] hover:text-[#0C66B3] underline mt-1"
           >
-            <Dices className="w-3.5 h-3.5" />
+            <Dices className="w-4 h-4 no-underline" />
             <span>Surprise me!</span>
           </button>
         </div>
