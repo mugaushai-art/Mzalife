@@ -1,6 +1,11 @@
 import { CharacterAppearance, Gender } from './types';
 import { formatAgeLabel, MONTHLY_EVENTS } from './simEvents';
 import {
+  graduateGrade12,
+  type Grade12ApplicationRecord,
+  type Grade12ApplicationStatus,
+} from './grade12EducationSystem';
+import {
   AddictionStoryEvent,
   computeAddictionGain,
   formatAddictionGainNote,
@@ -11,6 +16,22 @@ import {
 } from './traitsAndAddiction';
 import type { FamilyLifeState } from './familyTypes';
 import { processFamilyLifeTurn, recordFamilyFinancialEvent } from './familyEngine';
+import { advanceSimulationClock } from '../core/SimulationClock';
+import {
+  calculateRecurringPeriodExpensesCents,
+  centsToWholeRands,
+  randsToCents,
+} from '../core/TransactionEngine';
+import {
+  checkRelationshipActionEligibility,
+  normalizeRelationshipKind,
+} from '../core/RelationshipEligibility';
+import type { HumanityState } from '../core/HumanityTypes';
+import { stepHumanityTurn } from '../core/HumanityEngine';
+import type { LivingEconomyState } from './livingEconomy';
+import { stepLivingEconomy } from './livingEconomy';
+import type { LegacyGenerationRecord, LegacyWillPlan } from './generationalLegacy';
+import { calculateLegacyScore, computeEstateSettlement } from './generationalLegacy';
 import {
   ActiveStorylinesMap,
   createEmptyStorylineSlots,
@@ -195,6 +216,126 @@ import {
   SA_ACHIEVEMENTS,
 } from './achievements';
 import {
+  AGE_LEVEL_UNLOCKS,
+  AgeLevelUnlockDef,
+  checkFeatureGate,
+  checkJobGate,
+  computeStudyStep,
+  ensureLegacyJobQualifiedOnState,
+  FeatureGateStatus,
+  getExamPassChancePct,
+  getFieldProgress,
+  getJobQualificationRequirement,
+  getLevelUnlocksCrossed,
+  isFieldQualified,
+  MAX_STUDY_SESSIONS_PER_PERIOD,
+  QUALIFICATION_FIELDS,
+  QualificationFieldId,
+} from './levelProgression';
+export {
+  AGE_LEVEL_UNLOCKS,
+  checkFeatureGate,
+  checkJobGate,
+  ensureLegacyJobQualifiedOnState,
+  getExamPassChancePct,
+  getFieldProgress,
+  getJobQualificationRequirement,
+  getLevelUnlocksCrossed,
+  isFieldQualified,
+  MAX_STUDY_SESSIONS_PER_PERIOD,
+  QUALIFICATION_FIELDS,
+};
+export type { AgeLevelUnlockDef, FeatureGateStatus, QualificationFieldId };
+import {
+  awardDeathRibbons,
+  claimDailyHeirloom,
+  computePrimaryRibbon,
+  createEyeExamState,
+  enqueuePopups,
+  generateQueuedLifeEvents,
+  PendingEyeExamState,
+  practiceMagicLesson,
+  QueuedPopupItem,
+  resolveEyeExam,
+  resolveQueuedPopup,
+  StepParentRecord,
+  StepSiblingRecord,
+} from './integrationSystems';
+export {
+  awardDeathRibbons,
+  claimDailyHeirloom,
+  computePrimaryRibbon,
+  createEyeExamState,
+  enqueuePopups,
+  generateQueuedLifeEvents,
+  practiceMagicLesson,
+  resolveEyeExam,
+  resolveQueuedPopup,
+};
+export type { PendingEyeExamState, QueuedPopupItem, StepParentRecord, StepSiblingRecord };
+import {
+  advanceMinistryAction,
+  advancePhoneJobApplications,
+  answerPhoneJobInterview,
+  countActivePhoneApplications,
+  DEFAULT_MINISTRY_STATE,
+  DEFAULT_MUSIC_HOBBY,
+  getEstimatedExperienceYears,
+  getListingLockReason,
+  isMarketNormalJob,
+  isPhoneOnlyDegreeJob,
+  isSpecialCareerJob,
+  MAX_ACTIVE_PHONE_APPLICATIONS,
+  MinistryCareerState,
+  MusicHobbyState,
+  PendingPhoneJobPopup,
+  PHONE_JOB_CATEGORIES,
+  PHONE_JOB_LISTINGS,
+  PhoneJobApplication,
+  PhoneJobCategory,
+  PhoneJobListing,
+  PoliticsCampaignState,
+  practiceMusicHobby,
+  releaseHobbySong,
+  respondToInterviewInvite,
+  respondToOrdination,
+  respondToPhoneJobOffer,
+  respondToRecordDeal,
+  submitPhoneJobApplication,
+} from './phoneJobsAndCareers';
+export {
+  advanceMinistryAction,
+  advancePhoneJobApplications,
+  answerPhoneJobInterview,
+  countActivePhoneApplications,
+  DEFAULT_MINISTRY_STATE,
+  DEFAULT_MUSIC_HOBBY,
+  getEstimatedExperienceYears,
+  getListingLockReason,
+  isMarketNormalJob,
+  isPhoneOnlyDegreeJob,
+  isSpecialCareerJob,
+  MAX_ACTIVE_PHONE_APPLICATIONS,
+  PHONE_JOB_CATEGORIES,
+  PHONE_JOB_LISTINGS,
+  practiceMusicHobby,
+  releaseHobbySong,
+  respondToInterviewInvite,
+  respondToOrdination,
+  respondToPhoneJobOffer,
+  respondToRecordDeal,
+  submitPhoneJobApplication,
+};
+export type {
+  MinistryCareerState,
+  MusicHobbyState,
+  PendingPhoneJobPopup,
+  PhoneJobApplication,
+  PhoneJobCategory,
+  PhoneJobListing,
+  PoliticsCampaignState,
+};
+import {
   ActiveCourseState,
   CourseDef,
   EXPANDED_SA_JOBS,
@@ -281,6 +422,22 @@ import {
 } from './newsSystem';
 import type { LivingSocietyState } from './livingSocietyTypes';
 import { createDefaultLivingSocietyState, runSocietyAgeUpStep } from './livingSocietyEngine';
+import { advanceFarmingOnAgeUp, type FarmingState } from './farmingHub';
+import {
+  checkEventEligibility,
+  createAgeUpEventTracker,
+  inferEventTagsFromText,
+  isCurrentTeacherContact,
+  isEmployed,
+  isEventEligible,
+  isInPrimaryOrHighSchool,
+  isInUniversity,
+  isTeacherContact,
+  KNOWN_EVENT_TAGS,
+  markEventFired,
+  matchesSandtonPrivateHospital,
+  pickGenericFallbackEvent,
+} from './eventEligibility';
 import {
   advanceWorldStateOnce,
   computeWorldModifiers,
@@ -1377,6 +1534,12 @@ export interface SimState {
   birthSocialClass?: SocialClassId;
   dynamicClass?: DynamicClassId;
   livingPlaceId?: LivingPlaceId;
+  primaryResidenceHouseUid?: string | null;
+  hasActiveRentalLease?: boolean;
+  humanity?: HumanityState;
+  livingEconomy?: LivingEconomyState;
+  legacyPlan?: LegacyWillPlan;
+  legacyHistory?: LegacyGenerationRecord[];
   evictionWarnings?: number;
   unemployedAgeUpsOutside?: number;
   jobLossEvictionPending?: boolean;
@@ -1420,6 +1583,38 @@ export interface SimState {
   betrayedCount?: number;
   unlockedAchievements?: string[];
   pendingAchievementToast?: AchievementDef | null;
+  pendingAchievementToastQueue?: AchievementDef[];
+  achievementsSilentSeedDone?: boolean;
+  lastAchievementLogPeriodKey?: string | null;
+  qualifiedFields?: string[];
+  studyProgressByField?: Record<string, number>;
+  studySessionsUsedThisPeriod?: number;
+  lastLevelUnlockLoggedAge?: number;
+  pendingLevelUnlockToast?: AgeLevelUnlockDef | null;
+  pendingQualificationToast?: string | null;
+  pendingPopupQueue?: QueuedPopupItem[];
+  pendingEyeExam?: PendingEyeExamState | null;
+  eyeExamCooldownYears?: number;
+  wearsGlasses?: boolean;
+  magicLessonsUnlocked?: boolean;
+  magicSkill?: number;
+  stepParents?: StepParentRecord[];
+  stepSiblings?: StepSiblingRecord[];
+  stepParentTitle?: string;
+  bestFriendIds?: string[];
+  heirlooms?: string[];
+  lastHeirloomClaimDate?: string | null;
+  awardedRibbons?: string[];
+  eventCooldowns?: Record<string, number>;
+  parentIllnessActive?: string | null;
+  parentsDivorced?: boolean;
+  parentRemarried?: boolean;
+  phoneJobApps?: PhoneJobApplication[];
+  phoneJobCooldowns?: Record<string, number>;
+  pendingPhoneJobPopup?: PendingPhoneJobPopup | null;
+  musicHobby?: MusicHobbyState;
+  ministryCareer?: MinistryCareerState;
+  politicsCampaign?: PoliticsCampaignState | null;
   stockPrices?: Record<string, number>;
   stockPortfolio?: Record<string, number>;
   completedCommunityCollege?: boolean;
@@ -1431,6 +1626,44 @@ export interface SimState {
   pendingHighSchoolGrad?: boolean;
   pendingCollegeGradModal?: { kind: 'university' | 'college'; program: string; smartsGain: number } | null;
   pendingCollegeLifeMenu?: boolean;
+  appliedCourse?: string | null;
+  appliedUniversity?: string | null;
+  applicationStatus?: Grade12ApplicationStatus;
+  grade12Applications?: Grade12ApplicationRecord[];
+  grade12AppsPopupShown?: boolean;
+  pendingGrade12AppsOpen?: boolean;
+  pendingGrade12Acceptance?: boolean;
+  pendingPostMatricCatalog?: boolean;
+  currentEducation?: string | null;
+  enrolledSchool?: string | null;
+  enrolledSchoolId?: string | null;
+  enrolledMajor?: string | null;
+  enrolledYear?: number;
+  enrolledTotalYears?: number;
+  yearsRemaining?: number;
+  enrolledAnnualCost?: number;
+  enrolledGrades?: number;
+  enrolledStress?: number;
+  universityPaymentMethod?: 'self' | 'parents' | 'scholarship' | 'nsfas_loan' | 'bursary';
+  studentLoanDebt?: number;
+  appliedBursaries?: string[];
+  awardedBursary?: {
+    id: string;
+    name: string;
+    shortCode: string;
+    annualStipend: number;
+    coversTuition: boolean;
+    includesLaptop?: boolean;
+    fieldLabel: string;
+  } | null;
+  srcRole?: string | null;
+  srcApproval?: number;
+  srcTermYears?: number;
+  srcCampaignPoints?: number;
+  srcBudget?: number;
+  myClique?: string | null;
+  isStudying?: boolean;
+  droppedOutHigherEd?: string[];
   activeSickness?: string | null;
   pendingFreelanceGig?: { id: string; title: string; hourlyRate: number } | null;
   pendingAttackEncounter?: {
@@ -1448,6 +1681,7 @@ export interface SimState {
     relation: number;
   }[];
   societyState?: LivingSocietyState;
+  farmingState?: FarmingState;
   worldState?: WorldState;
   bankAccounts?: BankAccount[];
   bankTransactions?: BankTransaction[];
@@ -1468,6 +1702,75 @@ export interface SimState {
   travelState?: TravelDocumentState;
   miniGameStats?: PlayerMiniGameStats;
   financialLedger?: LedgerEntry[];
+  ownedPhone?: {
+    id: string;
+    os: 'ios' | 'android';
+    model: string;
+    price: number;
+    boughtAge: number;
+    storage: string;
+    color: string;
+  } | null;
+  ownedPhones?: {
+    id: string;
+    os: 'ios' | 'android';
+    model: string;
+    price: number;
+    boughtAge: number;
+    storage: string;
+    color: string;
+  }[];
+  ownedComputer?: {
+    id: string;
+    os: 'macos' | 'windows';
+    model: string;
+    price: number;
+    boughtAge: number;
+    specs: string;
+    color: string;
+  } | null;
+  ownedComputers?: {
+    id: string;
+    os: 'macos' | 'windows';
+    model: string;
+    price: number;
+    boughtAge: number;
+    specs: string;
+    color: string;
+  }[];
+  payslipHistory?: {
+    id: string;
+    age: number;
+    months: number;
+    periodLabel: string;
+    employer: string;
+    jobTitle: string;
+    monthsCovered: number;
+    grossPay: number;
+    payeTax: number;
+    uifEmployee: number;
+    uifEmployer: number;
+    gepfEmployee: number;
+    gepfEmployer: number;
+    isPublicSector: boolean;
+    netPay: number;
+  }[];
+  uifTotalEmployee?: number;
+  uifTotalEmployer?: number;
+  gepfTotalEmployee?: number;
+  gepfTotalEmployer?: number;
+  gepfMemberNumber?: string | null;
+  ytdGrossIncome?: number;
+  ytdPayePaid?: number;
+  ytdUifPaid?: number;
+  ytdGepfPaid?: number;
+  lastTaxFilingAge?: number | null;
+  hrGrievances?: { id: string; subject: string; status: string; age: number }[];
+  leaveDaysRemaining?: number;
+  lifetimeEarningsCents?: number;
+  totalExpensesCents?: number;
+  householdArrearsCents?: number;
+  totalMonthsElapsed?: number;
   expandedPolitics?: ExpandedPoliticsState;
   crimeSyndicateState?: CrimeSyndicateState;
   npcMoodStates?: Record<string, NpcMoodRecord>;
@@ -3122,6 +3425,37 @@ export function createInitialLife(preset?: {
     betrayedCount: 0,
     unlockedAchievements: [],
     pendingAchievementToast: null,
+    pendingAchievementToastQueue: [],
+    achievementsSilentSeedDone: true,
+    lastAchievementLogPeriodKey: null,
+    qualifiedFields: [],
+    studyProgressByField: {},
+    studySessionsUsedThisPeriod: 0,
+    lastLevelUnlockLoggedAge: 0,
+    pendingLevelUnlockToast: null,
+    pendingQualificationToast: null,
+    pendingPopupQueue: [],
+    pendingEyeExam: null,
+    eyeExamCooldownYears: 0,
+    wearsGlasses: false,
+    magicLessonsUnlocked: false,
+    magicSkill: 0,
+    stepParents: [],
+    stepSiblings: [],
+    bestFriendIds: [],
+    heirlooms: [],
+    lastHeirloomClaimDate: null,
+    awardedRibbons: [],
+    eventCooldowns: {},
+    parentIllnessActive: null,
+    parentsDivorced: false,
+    parentRemarried: false,
+    phoneJobApps: [],
+    phoneJobCooldowns: {},
+    pendingPhoneJobPopup: null,
+    musicHobby: { ...DEFAULT_MUSIC_HOBBY, songs: [] },
+    ministryCareer: { ...DEFAULT_MINISTRY_STATE },
+    politicsCampaign: null,
     socialClass,
     birthplace: cls.birthplace,
     startingHouse: cls.houseName,
@@ -3288,26 +3622,82 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   }
 
   const next: SimState = structuredClone(prev);
-  // Anti-spam: reset once-per-period interaction lock on every +5 MONTHS press
+  // Anti-spam: reset once-per-period interaction lock on every +6 MONTHS press
   next.usedPeriodActions = {};
+  // Reset Study to Qualify fatigue counter (max 2 sessions per 6-month period)
+  next.studySessionsUsedThisPeriod = 0;
   const prevAge = next.age;
   const prevMonths = Math.max(0, Math.floor(next.months ?? 0));
-  // Exact aging rule: under 12 = +1 year per tap (0 months); 12+ = +6 months per tap
-  let totalMonths: number;
-  if (prevAge < 12) {
-    totalMonths = (prevAge + 1) * 12;
-  } else {
-    const snappedMonths = prevMonths < 3 ? 0 : prevMonths < 9 ? 6 : 12;
-    totalMonths = prevAge * 12 + snappedMonths + 6;
-  }
-  const periodMonths = Math.max(1, totalMonths - (prevAge * 12 + prevMonths));
-  next.age = Math.floor(totalMonths / 12);
-  next.months = totalMonths % 12;
+  // Unified SimulationClock: under 12 = +12 months; 12+ = +6 months
+  const clockStep = advanceSimulationClock(prevAge, prevMonths);
+  const periodMonths = clockStep.elapsedMonths;
+  next.age = clockStep.next.ageYears;
+  next.months = clockStep.next.monthsRemainder;
+  next.totalMonthsElapsed = (next.totalMonthsElapsed ?? clockStep.prev.totalMonths) + periodMonths;
 
   const age = next.age;
   const months = next.months;
-  const crossedNewYear = age > prevAge;
+  const crossedNewYear = clockStep.crossedNewYear;
   const agePrefix = formatAgeLabel(age, months);
+
+  // Level Unlock milestones (Gate 1): announce once when crossing 6, 13, 16, 18, 21, 25, 30, 40, 60
+  const crossedLevels = getLevelUnlocksCrossed(prevAge, age).filter(
+    (lvl) => lvl.age > (next.lastLevelUnlockLoggedAge ?? 0)
+  );
+  if (crossedLevels.length > 0) {
+    const latest = crossedLevels[crossedLevels.length - 1];
+    next.lastLevelUnlockLoggedAge = latest.age;
+    const summaryList = latest.unlocks.slice(0, 3).join(', ');
+    next.logs.push({
+      id: `log_lvl_${latest.age}_${Date.now()}`,
+      age,
+      months,
+      text: `${agePrefix}: 🎉 Level Unlocked: Age ${latest.age}!`,
+      tone: 'milestone',
+    });
+    next.logs.push({
+      id: `log_lvl_desc_${latest.age}_${Date.now()}`,
+      age,
+      months,
+      text: `${agePrefix}: New features unlocked: ${summaryList}. Study to qualify for skilled careers.`,
+      tone: 'normal',
+    });
+    next.pendingLevelUnlockToast = latest;
+  }
+
+  // Decrement eye exam cooldown yearly & queue Mzansi life events in priority order
+  if (crossedNewYear && (next.eyeExamCooldownYears ?? 0) > 0) {
+    next.eyeExamCooldownYears = Math.max(0, (next.eyeExamCooldownYears ?? 0) - 1);
+  }
+  const queuedBatch = generateQueuedLifeEvents(
+    next as Parameters<typeof generateQueuedLifeEvents>[0],
+    crossedNewYear
+  );
+  next.eventCooldowns = queuedBatch.nextCooldowns;
+  next.parentIllnessActive = queuedBatch.nextParentIllness;
+  for (const line of queuedBatch.logLines) {
+    next.logs.push({
+      id: `log_int_${age}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      age,
+      months,
+      text: `${agePrefix}: ${line.text}`,
+      tone: line.tone ?? 'normal',
+    });
+  }
+  if (queuedBatch.triggerEyeExam && !next.pendingEyeExam) {
+    next.pendingEyeExam = queuedBatch.triggerEyeExam;
+  }
+  if (queuedBatch.popups.length > 0) {
+    next.pendingPopupQueue = enqueuePopups(next.pendingPopupQueue, queuedBatch.popups);
+  }
+  const advancedPhone = advancePhoneJobApplications(next);
+  next.phoneJobApps = advancedPhone.phoneJobApps;
+  if (advancedPhone.pendingPhoneJobPopup && !next.pendingPhoneJobPopup) {
+    next.pendingPhoneJobPopup = advancedPhone.pendingPhoneJobPopup;
+  }
+  if (advancedPhone.logs.length > next.logs.length) {
+    next.logs = advancedPhone.logs as SimState['logs'];
+  }
 
   // Auto-end Teen & Youth part-time job on turning 18 (keep all earnings!)
   if (prevAge < 18 && age >= 18 && next.job && next.job.sector === 'Teen & Youth') {
@@ -3526,16 +3916,33 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   // Long-term Smoking / Drinking / Drugs Addiction effects every +5 MONTHS
   next.consecutiveSmokes = 0;
   processTraitsAndAddictionTurn(next);
-  processFamilyLifeTurn(next);
+  const familyTurnResult = processFamilyLifeTurn(next, Math.random, periodMonths);
+  if (familyTurnResult.playerPaidCents > 0) {
+    next.totalExpensesCents = (next.totalExpensesCents ?? 0) + familyTurnResult.playerPaidCents;
+  }
+  if (next.familyLife?.household) {
+    next.householdArrearsCents = next.familyLife.household.arrearsCents;
+  }
+  const humanityTurnResult = stepHumanityTurn(next, periodMonths);
+  for (const deadNpc of humanityTurnResult.deaths) {
+    pushLog(
+      `${agePrefix}: 🕊️ ${deadNpc.fullName} (${deadNpc.relationToPlayer}) passed away at age ${deadNpc.deathAgeYears ?? '?'}.`,
+      'bad'
+    );
+  }
+  stepLivingEconomy(next, periodMonths);
   const smokeLvl = next.smokingAddiction ?? 0;
   const drinkLvl = next.alcoholAddiction ?? 0;
   const drugLvl = next.drugAddiction ?? 0;
   if (smokeLvl >= 15 || drinkLvl >= 15 || drugLvl >= 15) {
     const healthDrain = Math.min(9, Math.ceil((smokeLvl + drinkLvl + drugLvl * 1.4) / 35));
     const smartsDrain = Math.min(4, Math.ceil((smokeLvl + drinkLvl + drugLvl) / 45));
-    const habitCost = Math.min(
-      next.money,
-      (smokeLvl >= 15 ? 30 : 0) + (drinkLvl >= 15 ? 45 : 0) + (drugLvl >= 15 ? 70 : 0)
+    const habitCost = Math.max(
+      0,
+      Math.min(
+        next.money,
+        (smokeLvl >= 15 ? 30 : 0) + (drinkLvl >= 15 ? 45 : 0) + (drugLvl >= 15 ? 70 : 0)
+      )
     );
     next.stats.health = clampStat(next.stats.health - healthDrain);
     next.stats.smarts = clampStat(next.stats.smarts - smartsDrain);
@@ -3562,7 +3969,8 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     }
   }
 
-  // Prison Time Progression (when jailed — Serve Time / +5 MONTHS deducts 5 months)
+  // Prison Time Progression (when jailed — Serve Time / +6 MONTHS deducts actual periodMonths)
+  let freeMonthsThisTurn = periodMonths;
   if (next.prison?.inPrison) {
     const p = ensurePrisonDetails(next.prison);
     const facility = p.facilityName ?? 'Kgosi Mampuru';
@@ -3578,9 +3986,16 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       p.escapeAttemptsThisYear = 0;
     }
 
+    const servedBefore = p.monthsServed ?? 0;
     p.monthsServed = p.isLifeSentence
-      ? (p.monthsServed ?? 0) + periodMonths
-      : Math.min(p.sentenceMonths, (p.monthsServed ?? 0) + periodMonths);
+      ? servedBefore + periodMonths
+      : Math.min(p.sentenceMonths, servedBefore + periodMonths);
+    const servedThisTurn = Math.max(0, p.monthsServed - servedBefore);
+    if (!p.isLifeSentence && p.monthsServed >= p.sentenceMonths) {
+      freeMonthsThisTurn = Math.max(0, periodMonths - servedThisTurn);
+    } else {
+      freeMonthsThisTurn = 0;
+    }
 
     // BitLife Good / Bad Behaviour sentence adjustments on GROW Age
     if (!p.isLifeSentence) {
@@ -3717,7 +4132,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
 
       if (!p.lastEventText || (!clearedHospital && !clearedSolitary && Math.random() < 0.6)) {
         const randomEvents = [
-          `Served 5 months in ${facility}. ${p.warderName ?? 'Warder Nkosi'} ran morning cell inspection.`,
+          `Served ${periodMonths} month${periodMonths === 1 ? '' : 's'} in ${facility}. ${p.warderName ?? 'Warder Nkosi'} ran morning cell inspection.`,
           `Small Thabo shared canteen stories while ${p.prisonBossName ?? 'Prison Boss'} watched the yard.`,
           `Lights out at 21:00 in ${facility} (${p.securityLevel} Security).${statusSuffix}`,
         ];
@@ -3730,7 +4145,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         id: `log_pris_${Date.now()}`,
         age,
         months,
-        text: `${agePrefix}: 🔒 Served 5 months in ${facility} (${leftDisplay} left on ${p.charge}).`,
+        text: `${agePrefix}: 🔒 Served ${periodMonths} month${periodMonths === 1 ? '' : 's'} in ${facility} (${leftDisplay} left on ${p.charge}).`,
         tone: 'bad',
       });
 
@@ -3760,10 +4175,66 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         });
       }
 
+      if (
+        !familyTurnResult.householdBilled &&
+        age >= 18 &&
+        next.livingPlaceId &&
+        next.livingPlaceId !== 'parents_free' &&
+        next.livingPlaceId !== 'homeless'
+      ) {
+        const prisonPlace = getLivingPlace(next.livingPlaceId);
+        const isLivingInOwnedHomePrison =
+          Boolean(next.primaryResidenceHouseUid) &&
+          (next.ownedHouses ?? []).some((h) => h.uid === next.primaryResidenceHouseUid) &&
+          !next.hasActiveRentalLease;
+        const ownsHomeOutrightPrison =
+          isLivingInOwnedHomePrison && next.livingPlaceId !== 'parents_paid';
+        const rentMultPrison = next.worldState
+          ? computeWorldModifiers(next.worldState).rentCostMultiplier
+          : 1;
+        const monthlyRentPrison = ownsHomeOutrightPrison
+          ? 0
+          : Math.round(prisonPlace.monthlyRent * rentMultPrison);
+        const prisonRentCents = randsToCents(monthlyRentPrison) * periodMonths;
+        const prisonRentRands = centsToWholeRands(prisonRentCents);
+        next.money -= prisonRentRands;
+        next.totalExpensesCents = (next.totalExpensesCents ?? 0) + prisonRentCents;
+        next.lastBillReceipt = {
+          id: `bill_prison_${Date.now()}`,
+          age,
+          months,
+          periodIncome: 0,
+          monthlyIncome: 0,
+          livingName: prisonPlace.name,
+          rent: prisonRentRands,
+          groceries: 0,
+          transport: 0,
+          totalBills: prisonRentRands,
+          moneyAfter: next.money,
+          wentIntoDebt: next.money < 0,
+          jobCoversRent: false,
+          landlordWarning: '🔒 Imprisoned: contractual housing continues; groceries & commute suspended.',
+        };
+        if (prisonRentRands > 0) {
+          pushLog(
+            `${agePrefix}: 🔒 Contractual housing in prison (${prisonPlace.name}): -${formatRand(
+              prisonRentRands
+            )} (groceries & commute suspended). Left: ${formatRand(next.money)}.`,
+            next.money < 0 ? 'bad' : 'normal'
+          );
+        }
+      }
       if (next.stats.health <= 0) {
         next.alive = false;
         next.stats.health = 0;
         next.deathCause = `Collapsed inside ${facility} Prison`;
+      }
+      if (crossedNewYear && !newLogs.some((item) => item.age === next.age)) {
+        pushLog(`${agePrefix}: Another year passed in custody.`, 'normal');
+      }
+      if (next.lastBillReceipt) {
+        next.lastBillReceipt.age = next.age;
+        next.lastBillReceipt.months = next.months;
       }
       next.logs = [...next.logs, ...newLogs];
       if (next.worldState) {
@@ -3958,15 +4429,21 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     pushLog(`${agePrefix} - 💼 ${clientLine}`, 'good');
   }
 
-  // Salary payout for the 5-month step (Teen 13+, Youth 16-18, Adult 18+) — paused while in prison
+  // Salary payout for the period step (Teen 13+, Youth 16-18, Adult 18+) — paused while in prison
   let periodPayEarned = 0;
+  let periodGrossSalaryEarned = 0;
+  let periodMusicRoyalties = 0;
   let payeTaxDeducted = 0;
   let payeEffectivePct = 0;
-  if (age >= 13 && next.job && !next.prison?.inPrison) {
-    const monthsWorked = prevAge >= 13 ? periodMonths : Math.max(1, months || periodMonths);
+  if (age >= 13 && next.job && !next.prison?.inPrison && freeMonthsThisTurn > 0) {
+    const monthsWorked = prevAge >= 13 ? freeMonthsThisTurn : Math.max(1, Math.min(freeMonthsThisTurn, months || freeMonthsThisTurn));
     const isIndependentMusic = next.job.sector === 'Music' && next.job.monthlySalary === 0;
+    const isFarmerSelfEmployed = next.job.id === 'farmer' && next.job.monthlySalary === 0;
     let rawPeriodPay = next.job.monthlySalary * monthsWorked;
-    if (isIndependentMusic) {
+    if (isFarmerSelfEmployed) {
+      // Farmer earns income on harvest in Farming Hub, not fixed monthly salary.
+      rawPeriodPay = 0;
+    } else if (isIndependentMusic) {
       // Independent musicians NEVER receive a fixed monthly salary: earn via bookings & streaming royalties
       rawPeriodPay = 0;
       const musicCareer = next.musicCareer ?? createInitialMusicCareer();
@@ -3976,7 +4453,9 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       });
       next.musicCareer = royaltyRes.nextCareer;
       if (royaltyRes.royaltiesZar > 0) {
+        periodMusicRoyalties = royaltyRes.royaltiesZar;
         next.money += royaltyRes.royaltiesZar;
+        next.lifetimeEarningsCents = (next.lifetimeEarningsCents ?? 0) + randsToCents(royaltyRes.royaltiesZar);
         next.financialLedger = [
           createLedgerEntry(
             age,
@@ -4003,18 +4482,109 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
     }
     const worldAdjustedPay = Math.round(rawPeriodPay * worldMods.salaryMultiplier);
+    periodGrossSalaryEarned = worldAdjustedPay;
     const payeMult = activeWorld.government.policies.payeTaxMultiplier ?? 1;
     const payeRes = calculatePayeForPeriod(worldAdjustedPay, monthsWorked, payeMult);
     payeTaxDeducted = payeRes.tax;
     payeEffectivePct = payeRes.effectivePct;
-    periodPayEarned = payeRes.net;
+
+    // Realistic SA payroll deductions: UIF (1% capped at R177.12/mo) + GEPF (7.5% emp / 13% er for public sector)
+    const uifMonthlyCap = 177.12;
+    const avgMonthlyGross = monthsWorked > 0 ? worldAdjustedPay / monthsWorked : 0;
+    const uifEmp = Math.round(Math.min(uifMonthlyCap, avgMonthlyGross * 0.01) * monthsWorked);
+    const uifEr = uifEmp;
+    const sectorLow = (next.job.sector ?? '').toLowerCase();
+    const titleLow = (next.job.title ?? '').toLowerCase();
+    const placeLow = (next.job.workplace ?? '').toLowerCase();
+    const isPublicSector =
+      sectorLow.includes('public') ||
+      sectorLow.includes('gov') ||
+      sectorLow.includes('education') ||
+      sectorLow.includes('health') ||
+      titleLow.includes('teacher') ||
+      titleLow.includes('police') ||
+      titleLow.includes('soldier') ||
+      titleLow.includes('nurse') ||
+      titleLow.includes('doctor') ||
+      placeLow.includes('saps') ||
+      placeLow.includes('sandf') ||
+      placeLow.includes('department of') ||
+      placeLow.includes('hospital') ||
+      placeLow.includes('municipality');
+    const gepfEmp = isPublicSector ? Math.round(worldAdjustedPay * 0.075) : 0;
+    const gepfEr = isPublicSector ? Math.round(worldAdjustedPay * 0.13) : 0;
+
+    periodPayEarned = Math.max(0, Math.round(worldAdjustedPay - payeTaxDeducted - uifEmp - gepfEmp));
+
+    next.uifTotalEmployee = (next.uifTotalEmployee ?? 0) + uifEmp;
+    next.uifTotalEmployer = (next.uifTotalEmployer ?? 0) + uifEr;
+    if (isPublicSector) {
+      next.gepfTotalEmployee = (next.gepfTotalEmployee ?? 0) + gepfEmp;
+      next.gepfTotalEmployer = (next.gepfTotalEmployer ?? 0) + gepfEr;
+      if (!next.gepfMemberNumber) {
+        next.gepfMemberNumber = `GEPF-${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+      }
+    }
+
+    if (crossedNewYear) {
+      next.ytdGrossIncome = worldAdjustedPay;
+      next.ytdPayePaid = payeTaxDeducted;
+      next.ytdUifPaid = uifEmp;
+      next.ytdGepfPaid = gepfEmp;
+      next.leaveDaysRemaining = 21;
+    } else {
+      next.ytdGrossIncome = (next.ytdGrossIncome ?? 0) + worldAdjustedPay;
+      next.ytdPayePaid = (next.ytdPayePaid ?? 0) + payeTaxDeducted;
+      next.ytdUifPaid = (next.ytdUifPaid ?? 0) + uifEmp;
+      next.ytdGepfPaid = (next.ytdGepfPaid ?? 0) + gepfEmp;
+    }
+
+    if (worldAdjustedPay > 0) {
+      const slipRecord = {
+        id: `slip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        age,
+        months,
+        periodLabel: `Age ${age} · Month ${months}`,
+        employer: next.job.workplace || next.job.sector || 'South African Employer',
+        jobTitle: next.job.title,
+        monthsCovered: monthsWorked,
+        grossPay: worldAdjustedPay,
+        payeTax: payeTaxDeducted,
+        uifEmployee: uifEmp,
+        uifEmployer: uifEr,
+        gepfEmployee: gepfEmp,
+        gepfEmployer: gepfEr,
+        isPublicSector,
+        netPay: periodPayEarned,
+      };
+      next.payslipHistory = [slipRecord, ...(next.payslipHistory ?? []).slice(0, 35)];
+    }
 
     next.money += periodPayEarned;
     if (periodPayEarned > 0) {
+      next.lifetimeEarningsCents = (next.lifetimeEarningsCents ?? 0) + randsToCents(periodPayEarned);
       next.financialLedger = [
         createLedgerEntry(age, months, 'Salary', `${next.job.title} net pay (${monthsWorked} mo)`, periodPayEarned, next.money),
         ...(next.financialLedger ?? []).slice(0, 140),
       ];
+      // Also reflect salary on the primary bank statement if the player owns an account
+      if (next.bankAccounts && next.bankAccounts.length > 0) {
+        const primary = next.bankAccounts[0];
+        next.bankTransactions = [
+          ...(next.bankTransactions ?? []),
+          {
+            id: `tx_sal_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            accountId: primary.id,
+            bankName: primary.bankName,
+            type: 'deposit' as const,
+            amount: periodPayEarned,
+            balanceAfter: primary.balance,
+            note: `PAYROLL: ${next.job.title} (${monthsWorked}mo Net)`,
+            age,
+            months,
+          },
+        ].slice(-120);
+      }
     }
     next.jobMonthsWorked = (next.jobMonthsWorked ?? 0) + monthsWorked;
     next.workPerformance = clampStat((next.workPerformance ?? 65) + randInt(-3, 5));
@@ -4112,6 +4682,9 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     agePrefix,
     suppressRandomEvents: willTriggerDramaThisTurn,
   });
+  if (netBizProfit > 0) {
+    next.lifetimeEarningsCents = (next.lifetimeEarningsCents ?? 0) + randsToCents(netBizProfit);
+  }
 
   if (canCheckDrama) {
     maybeTriggerBusinessDrama(next);
@@ -4129,7 +4702,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     next.lastTaxReceipt = {
       age,
       months,
-      grossSalary: periodPayEarned + payeTaxDeducted,
+      grossSalary: periodGrossSalaryEarned,
       payeTax: payeTaxDeducted,
       grossBusinessProfit: grossBizProfit,
       businessTax: bizTaxDeducted,
@@ -4231,25 +4804,69 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   if (age < 18) {
     next.livingPlaceId = 'parents_free';
   } else if (
+    !familyTurnResult.householdBilled &&
     !(crossedNewYear && age === 18) &&
-    !next.prison?.inPrison &&
     next.livingPlaceId &&
     next.livingPlaceId !== 'parents_free'
   ) {
     const place = getLivingPlace(next.livingPlaceId);
-    const monthlyIncome = next.job
-      ? Math.round(periodPayEarned / periodMonths)
-      : Math.round(netBizProfit / periodMonths) + (next.gang?.weeklyMoney ?? 0);
-    const rent = Math.round(place.monthlyRent * worldMods.rentCostMultiplier);
-    const groceries = Math.round(Math.max(0, monthlyIncome) * 0.15 * worldMods.groceryCostMultiplier);
-    const transport = next.job ? Math.round(500 * worldMods.groceryCostMultiplier) : 200;
-    const totalBills = rent + groceries + transport;
+    const isLivingInOwnedHome =
+      Boolean(next.primaryResidenceHouseUid) &&
+      (next.ownedHouses ?? []).some((h) => h.uid === next.primaryResidenceHouseUid) &&
+      !next.hasActiveRentalLease;
+    const ownsHomeOutright =
+      isLivingInOwnedHome &&
+      next.livingPlaceId !== 'parents_paid' &&
+      next.livingPlaceId !== 'homeless';
+    const prisonMonthsThisTurn = Math.max(0, periodMonths - freeMonthsThisTurn);
+    const monthlyIncome =
+      freeMonthsThisTurn > 0
+        ? next.job
+          ? Math.round((periodPayEarned + periodMusicRoyalties) / freeMonthsThisTurn)
+          : Math.round(netBizProfit / freeMonthsThisTurn) + (next.gang?.weeklyMoney ?? 0)
+        : 0;
+    // Do NOT charge landlord rent when actually living in an owned home without an active rental lease!
+    // Owning a property in another province while renting a flat MUST still pay rent.
+    const monthlyRent = ownsHomeOutright ? 0 : Math.round(place.monthlyRent * worldMods.rentCostMultiplier);
+    const monthlyGroceries =
+      freeMonthsThisTurn > 0
+        ? Math.round(Math.max(0, monthlyIncome) * 0.15 * worldMods.groceryCostMultiplier)
+        : 0;
+    const monthlyTransport =
+      freeMonthsThisTurn > 0
+        ? next.job
+          ? Math.round(500 * worldMods.groceryCostMultiplier)
+          : 200
+        : 0;
+
+    // Free months charge full recurring expenses; prison months charge contractual rent ONLY (suspend groceries & commute)
+    const freeExp =
+      freeMonthsThisTurn > 0
+        ? calculateRecurringPeriodExpensesCents({
+            monthlyRentCents: randsToCents(monthlyRent),
+            monthlyGroceriesCents: randsToCents(monthlyGroceries),
+            monthlyTransportCents: randsToCents(monthlyTransport),
+            elapsedMonths: freeMonthsThisTurn,
+          })
+        : { periodRentCents: 0, periodGroceriesCents: 0, periodTransportCents: 0, periodTotalCents: 0 };
+    const prisonRentCents =
+      prisonMonthsThisTurn > 0 && next.livingPlaceId !== 'homeless'
+        ? randsToCents(monthlyRent) * prisonMonthsThisTurn
+        : 0;
+
+    const totalRentCents = freeExp.periodRentCents + prisonRentCents;
+    const totalBillsCents = freeExp.periodTotalCents + prisonRentCents;
+    const rent = centsToWholeRands(totalRentCents);
+    const groceries = centsToWholeRands(freeExp.periodGroceriesCents);
+    const transport = centsToWholeRands(freeExp.periodTransportCents);
+    const totalBills = centsToWholeRands(totalBillsCents);
     next.money -= totalBills;
+    next.totalExpensesCents = (next.totalExpensesCents ?? 0) + totalBillsCents;
 
     let landlordWarning: string | undefined;
     let jobCoversRent = false;
 
-    if (next.livingPlaceId === 'homeless') {
+    if (freeMonthsThisTurn > 0 && next.livingPlaceId === 'homeless') {
       next.stats.health = clampStat(next.stats.health - 20);
       next.stats.happiness = clampStat(next.stats.happiness - 30);
       next.streetCred = clampStat((next.streetCred ?? 10) + 10);
@@ -4265,7 +4882,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       } else {
         landlordWarning = '⛺ Sleeping homeless drained -20 Health, -30 Happiness (+10 Street Cred).';
       }
-    } else {
+    } else if (freeMonthsThisTurn > 0) {
       if (place.happinessDelta !== 0) {
         next.stats.happiness = clampStat(next.stats.happiness + Math.round(place.happinessDelta / 3));
       }
@@ -4289,13 +4906,15 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
           }
         }
       }
+    } else if (prisonMonthsThisTurn > 0) {
+      landlordWarning = '🔒 Imprisoned: contractual housing continues; groceries & commute suspended.';
     }
 
     const receipt: BillReceipt = {
       id: `bill_${Date.now()}`,
       age,
       months,
-      periodIncome: periodPayEarned + netBizProfit + (next.gang?.weeklyMoney ?? 0),
+      periodIncome: periodPayEarned + periodMusicRoyalties + netBizProfit + (next.gang?.weeklyMoney ?? 0),
       monthlyIncome,
       livingName: place.name,
       rent,
@@ -4309,14 +4928,16 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     };
     next.lastBillReceipt = receipt;
 
-    pushLog(
-      `${agePrefix}: 🧾 ${periodMonths} MONTHS BILLS (${place.name}) — Net Income: ${formatRand(monthlyIncome)}/mo, Rent: -${formatRand(
-        rent
-      )}, Groceries: -${formatRand(groceries)}, Transport: -${formatRand(transport)}, Left: ${formatRand(
-        next.money
-      )}${jobCoversRent ? ' · 💼 Your job covers your rent!' : ''}${landlordWarning ? ` · ${landlordWarning}` : ''}`,
-      next.money < 0 || landlordWarning ? 'bad' : 'normal'
-    );
+    if (totalBills > 0 || freeMonthsThisTurn > 0) {
+      pushLog(
+        `${agePrefix}: 🧾 ${periodMonths} MONTHS BILLS (${place.name}) — Net Income: ${formatRand(monthlyIncome)}/mo, Rent: -${formatRand(
+          rent
+        )}, Groceries: -${formatRand(groceries)}, Transport: -${formatRand(transport)}, Left: ${formatRand(
+          next.money
+        )}${jobCoversRent ? ' · 💼 Your job covers your rent!' : ''}${landlordWarning ? ` · ${landlordWarning}` : ''}`,
+        next.money < 0 || landlordWarning ? 'bad' : 'normal'
+      );
+    }
 
     if ((next.evictionWarnings ?? 0) >= 3 && next.livingPlaceId !== 'homeless') {
       next.livingPlaceId = 'homeless';
@@ -4478,7 +5099,21 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
                 cSet.add('course_trades_artisan');
                 next.completedCourses = Array.from(cSet);
               }
-              next.pendingHighSchoolGrad = true;
+              const g12Res = graduateGrade12(next);
+              next.pendingHighSchoolGrad = false;
+              next.pendingGrade12AppsOpen = g12Res.state.pendingGrade12AppsOpen;
+              next.pendingGrade12Acceptance = g12Res.state.pendingGrade12Acceptance;
+              next.pendingPostMatricCatalog = g12Res.state.pendingPostMatricCatalog;
+              next.applicationStatus = g12Res.state.applicationStatus;
+              next.grade12Applications = g12Res.state.grade12Applications;
+              next.appliedCourse = g12Res.state.appliedCourse;
+              next.appliedUniversity = g12Res.state.appliedUniversity;
+              if (!g12Res.hasApplications) {
+                pushLog(
+                  `${agePrefix}: Qualifications are now available! Choose a degree, diploma or trade.`,
+                  'milestone'
+                );
+              }
             } else {
               const nextGrade = evalGrade + 1;
               sp.currentGrade = nextGrade;
@@ -4488,6 +5123,10 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
               sp.naughtyActionsThisGrade = 0;
               sp.studyBoostThisGrade = 0;
               sp.gradeEventsSeen = [];
+              if (nextGrade === 12 && !next.grade12AppsPopupShown) {
+                next.pendingGrade12AppsOpen = true;
+                next.grade12AppsPopupShown = true;
+              }
               pushLog(
                 `${agePrefix}: Passed Grade ${evalGrade} (${report.average}%) and started Grade ${nextGrade} (${sp.classroom}) with ${sp.teacher.name} 📚`,
                 'good'
@@ -4518,6 +5157,10 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       const newGrade = age - 5;
       pushLog(`${agePrefix}: You passed Grade ${prevGrade} and moved up to Grade ${newGrade} at ${highSchool} 📚`, 'good');
     } else if (age === 17) {
+      if (!next.grade12AppsPopupShown) {
+        next.pendingGrade12AppsOpen = true;
+        next.grade12AppsPopupShown = true;
+      }
       pushLog(`${agePrefix}: You passed Grade 11 and entered Grade 12 — Matric Year at ${highSchool}! 🎓`, 'milestone');
     } else if (age === 18) {
       const gradeInfo = getSchoolGradesInfo(next);
@@ -4558,9 +5201,129 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
 
   let hasChoice = triggeredBillDebtChoice;
 
-  // Active University / College Progression (10 clicks = University Degree, 5 clicks = College Diploma)
+  // Active University / College Progression (1 year per GROW Age when isStudying = true)
   let justGraduatedHigherEd = false;
-  if (next.collegeState && !next.prison?.inPrison) {
+  if (crossedNewYear && next.isStudying && next.enrolledSchool && !next.prison?.inPrison) {
+    const yrCost = Math.max(0, next.enrolledAnnualCost ?? 0);
+    const totalYrs = Math.max(1, next.enrolledTotalYears ?? 4);
+    const finishedYr = Math.max(1, next.enrolledYear ?? 1);
+    const prevRem = typeof next.yearsRemaining === 'number' ? next.yearsRemaining : totalYrs;
+    const newRem = Math.max(0, prevRem - 1);
+    const paidExternally =
+      next.enrolledSchoolId === 'university' &&
+      (next.universityPaymentMethod === 'parents' ||
+        next.universityPaymentMethod === 'scholarship' ||
+        next.universityPaymentMethod === 'nsfas_loan' ||
+        next.universityPaymentMethod === 'bursary');
+
+    if (yrCost > 0 && !paidExternally) {
+      next.money -= yrCost;
+    }
+
+    // Annual bursary stipend credit (for active university students funded by an awarded bursary)
+    const activeBursaryStipend =
+      next.enrolledSchoolId === 'university' &&
+      next.universityPaymentMethod === 'bursary' &&
+      next.awardedBursary &&
+      next.awardedBursary.annualStipend > 0
+        ? next.awardedBursary.annualStipend
+        : 0;
+    if (activeBursaryStipend > 0 && next.awardedBursary) {
+      next.money += activeBursaryStipend;
+      pushLog(
+        `${agePrefix}: ${next.awardedBursary.shortCode} bursary paid my annual stipend (+${formatRand(activeBursaryStipend)}).`,
+        'good'
+      );
+    }
+
+    // Track SRC term year if holding office at university
+    if (next.enrolledSchoolId === 'university' && next.srcRole) {
+      next.srcTermYears = (next.srcTermYears ?? 0) + 1;
+    }
+
+    if (newRem <= 0) {
+      justGraduatedHigherEd = true;
+      const gradSchoolName = next.enrolledSchool;
+      const gradSchoolId = next.enrolledSchoolId;
+      const gradMajor = next.enrolledMajor;
+
+      next.isStudying = false;
+      next.yearsRemaining = 0;
+      next.enrolledSchool = null;
+      next.enrolledSchoolId = null;
+      next.enrolledMajor = null;
+      next.enrolledYear = 0;
+      next.enrolledTotalYears = 0;
+      next.enrolledAnnualCost = 0;
+      next.enrolledGrades = undefined;
+      next.enrolledStress = undefined;
+      next.universityPaymentMethod = undefined;
+      if (gradSchoolId === 'university' && next.srcRole) {
+        pushLog(
+          `${agePrefix}: My term as SRC ${next.srcRole} ended upon graduation.`,
+          'normal'
+        );
+        next.srcRole = null;
+        next.srcTermYears = 0;
+      }
+      next.collegeState = null;
+      next.pendingCollegeLifeMenu = false;
+
+      next.stats.smarts = clampStat(next.stats.smarts + 12);
+      next.stats.happiness = clampStat(next.stats.happiness + 12);
+
+      const done = new Set(next.completedCourses ?? []);
+      const doneQuals = new Set(next.completedQualifications ?? []);
+      const edSet = new Set(next.completedHigherEd ?? []);
+
+      if (gradSchoolId === 'community_college') {
+        next.completedCommunityCollege = true;
+        if (next.matricTier === 'NONE' || next.matricTier === 'FAILED') {
+          next.matricTier = 'DIPLOMA';
+        }
+      } else if (gradSchoolId === 'university') {
+        next.universityDegree = gradMajor || gradSchoolName;
+        next.matricTier = 'BACHELOR';
+        const matchedQual = QUALIFICATIONS_100.find(
+          (q) => q.name.toLowerCase() === (gradMajor || gradSchoolName).toLowerCase()
+        );
+        if (matchedQual) {
+          doneQuals.add(matchedQual.id);
+          if (matchedQual.grantsLegacyCourseId) done.add(matchedQual.grantsLegacyCourseId);
+        }
+      } else if (gradSchoolId) {
+        edSet.add(gradSchoolId);
+        const sDef = BITLIFE_EDUCATION_SCHOOLS.find((s) => s.id === gradSchoolId);
+        if (sDef?.unlockCourseId) done.add(sDef.unlockCourseId);
+        if (sDef?.unlockQualId) doneQuals.add(sDef.unlockQualId);
+      }
+
+      next.completedCourses = Array.from(done);
+      next.completedQualifications = Array.from(doneQuals);
+      next.completedHigherEd = Array.from(edSet);
+
+      pushLog(
+        gradSchoolId === 'university' && gradMajor
+          ? `${agePrefix}: I graduated from University with ${gradMajor}!`
+          : `${agePrefix}: I graduated from ${gradSchoolName}! (+12 Smarts, +12 Happiness) 🎓`,
+        'milestone'
+      );
+      syncDynamicClass(next);
+      syncAchievements(next);
+    } else {
+      next.yearsRemaining = newRem;
+      next.enrolledYear = Math.min(totalYrs, finishedYr + 1);
+      if (next.collegeState) {
+        next.collegeState.clicksDone = finishedYr * 2;
+      }
+      pushLog(
+        `${agePrefix}: I completed Year ${finishedYr} of ${totalYrs} in ${next.enrolledSchool}.${
+          yrCost > 0 && !paidExternally ? ` (Tuition: -${formatRand(yrCost)})` : ''
+        }`,
+        'good'
+      );
+    }
+  } else if (next.collegeState && !next.isStudying && !next.prison?.inPrison) {
     next.collegeState.clicksDone += 1;
     const cs = next.collegeState;
     if (cs.clicksDone >= cs.totalClicks) {
@@ -4599,6 +5362,13 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         if (cs.programName === 'Psychology') {
           done.add('course_education_bed');
           doneQuals.add('bach_ba_psychology');
+        }
+        const matchedQual = QUALIFICATIONS_100.find(
+          (q) => q.name.toLowerCase() === cs.programName.toLowerCase()
+        );
+        if (matchedQual) {
+          doneQuals.add(matchedQual.id);
+          if (matchedQual.grantsLegacyCourseId) done.add(matchedQual.grantsLegacyCourseId);
         }
         next.completedCourses = Array.from(done);
         next.completedQualifications = Array.from(doneQuals);
@@ -4648,7 +5418,21 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     !next.collegeState &&
     !next.universityDegree
   ) {
-    next.pendingHighSchoolGrad = true;
+    const g12Res = graduateGrade12(next);
+    next.pendingHighSchoolGrad = false;
+    next.pendingGrade12AppsOpen = g12Res.state.pendingGrade12AppsOpen;
+    next.pendingGrade12Acceptance = g12Res.state.pendingGrade12Acceptance;
+    next.pendingPostMatricCatalog = g12Res.state.pendingPostMatricCatalog;
+    next.applicationStatus = g12Res.state.applicationStatus;
+    next.grade12Applications = g12Res.state.grade12Applications;
+    next.appliedCourse = g12Res.state.appliedCourse;
+    next.appliedUniversity = g12Res.state.appliedUniversity;
+    if (!g12Res.hasApplications) {
+      pushLog(
+        `${agePrefix}: Qualifications are now available! Choose a degree, diploma or trade.`,
+        'milestone'
+      );
+    }
   }
 
   // Age 19+ Living Situation Choice if still on free parents housing (3 outcomes: Charge Rent, Kick Out, Free Stay)
@@ -4657,6 +5441,8 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     age >= 19 &&
     !hasChoice &&
     !next.pendingHighSchoolGrad &&
+    !next.pendingGrade12Acceptance &&
+    !next.pendingPostMatricCatalog &&
     !next.pendingReportCard &&
     !next.pendingHighSchoolSelection &&
     !next.pendingCollegeLifeMenu &&
@@ -4975,17 +5761,39 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
             ],
           },
         ];
-        const filtered = adultPool.filter((ev) => ev.key !== next.lastEventId);
-        const chosenAdult = filtered[Math.floor(Math.random() * filtered.length)] ?? adultPool[0];
-        hasChoice = true;
-        next.lastEventId = chosenAdult.key;
-        pushLog(`${agePrefix}: ${chosenAdult.emoji} ${chosenAdult.title}`, 'normal', {
-          eventKey: chosenAdult.key,
-          title: chosenAdult.title,
-          emoji: chosenAdult.emoji,
-          storyText: chosenAdult.story,
-          choices: chosenAdult.choices,
-        });
+        const eligTracker = createAgeUpEventTracker();
+        const eligibleAdult = adultPool.filter(
+          (ev) =>
+            ev.key !== next.lastEventId &&
+            isEventEligible(
+              next,
+              KNOWN_EVENT_TAGS[ev.key] ?? inferEventTagsFromText(ev.key, `${ev.title} ${ev.story}`, 18, 120),
+              ev.key,
+              eligTracker
+            )
+        );
+        if (eligibleAdult.length > 0) {
+          const chosenAdult = eligibleAdult[Math.floor(Math.random() * eligibleAdult.length)];
+          const chosenTags =
+            KNOWN_EVENT_TAGS[chosenAdult.key] ??
+            inferEventTagsFromText(chosenAdult.key, `${chosenAdult.title} ${chosenAdult.story}`, 18, 120);
+          next.eventCooldowns = markEventFired(
+            next.eventCooldowns,
+            chosenTags,
+            chosenAdult.key,
+            age,
+            eligTracker
+          );
+          hasChoice = true;
+          next.lastEventId = chosenAdult.key;
+          pushLog(`${agePrefix}: ${chosenAdult.emoji} ${chosenAdult.title}`, 'normal', {
+            eventKey: chosenAdult.key,
+            title: chosenAdult.title,
+            emoji: chosenAdult.emoji,
+            storyText: chosenAdult.story,
+            choices: chosenAdult.choices,
+          });
+        }
       }
     }
 
@@ -5164,13 +5972,17 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
     }
 
-    // 30% chance BitLife random pop-up pool (Skip school drama when living Crime / Gang Life!)
+    // 30% chance BitLife random pop-up pool (strict eligibility + 3-year fever/illness cooldown)
     if (!hasChoice && Math.random() < 0.3) {
-      const blPool: string[] = ['bl_mischief_maker', 'bl_sickness'];
-      if (age >= 6 && age <= 18 && !next.schoolDroppedOut && activeCareerWorld !== 'crime') {
-        blPool.push('bl_bully', 'bl_troublemaker', 'bl_new_friend', 'bl_magic_lessons');
+      const blPool: string[] = ['bl_mischief_maker'];
+      if (isEventEligible(next, KNOWN_EVENT_TAGS.bl_sickness, 'bl_sickness')) {
+        blPool.push('bl_sickness');
       }
-      if (age >= 10) {
+      if (isInPrimaryOrHighSchool(next) && activeCareerWorld !== 'crime') {
+        blPool.push('bl_bully', 'bl_troublemaker', 'bl_new_friend');
+        if (age <= 17) blPool.push('bl_magic_lessons');
+      }
+      if (age >= 10 && contacts.some((c) => c.group === 'Friends' && c.alive !== false)) {
         blPool.push('bl_unfriended');
       }
       if (age >= 13) {
@@ -5225,6 +6037,12 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       } else if (pickedKey === 'bl_sickness') {
         const sicknessName = pick(['Chicken Pox', 'Cough', 'Whooping Cough', 'Flu']);
         next.activeSickness = sicknessName;
+        next.eventCooldowns = markEventFired(
+          next.eventCooldowns,
+          KNOWN_EVENT_TAGS.bl_sickness,
+          'bl_sickness',
+          age
+        );
         pushLog(`${agePrefix} - You are suffering from ${sicknessName}. 🤒`, 'bad', {
           eventKey: 'bl_sickness',
           sicknessName,
@@ -5331,133 +6149,144 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         }
       );
     } else if (!hasChoice && age >= 6 && Math.random() < (age >= 10 ? 0.24 : 0.34)) {
-      // Trigger a personality-driven choice box from one of your contacts
-      const person = pick(contacts);
-      const first = person.name.replace(/^(Mr\.|Mrs\.|Ms\.)\s+/i, '').split(' ')[0];
-      const pType = person.personality ?? 'Normal';
-      const candidateKey =
-        pType === 'Feminist'
-          ? 'person_feminist_callout'
-          : pType === 'Smart'
-          ? 'person_smart_group'
-          : pType === 'Foolish'
-          ? 'person_foolish_group'
-          : `person_${pType.toLowerCase().replace(/\s+/g, '_')}`;
+      // Trigger a personality-driven choice box ONLY from living, currently relevant contacts (no deceased / ex-teachers!)
+      const eligibleContacts = contacts.filter((c) => {
+        if (c.alive === false) return false;
+        if (isTeacherContact(c)) return isCurrentTeacherContact(next, c);
+        return true;
+      });
+      if (eligibleContacts.length > 0) {
+        const person = pick(eligibleContacts);
+        const first = person.name.replace(/^(Mr\.|Mrs\.|Ms\.)\s+/i, '').split(' ')[0];
+        const pType = person.personality ?? 'Normal';
+        const candidateKey =
+          pType === 'Feminist'
+            ? 'person_feminist_callout'
+            : pType === 'Smart'
+            ? 'person_smart_group'
+            : pType === 'Foolish'
+            ? 'person_foolish_group'
+            : `person_${pType.toLowerCase().replace(/\s+/g, '_')}`;
 
-      if (next.lastEventId !== candidateKey) {
-        hasChoice = true;
+        const inSchoolNow = isInPrimaryOrHighSchool(next);
+        const inAnyStudyNow = inSchoolNow || isInUniversity(next);
+        const smartAllowed = pType !== 'Smart' || inAnyStudyNow;
+        const foolishAllowed = pType !== 'Foolish' || (age >= 5 && age <= 17);
 
-        if (pType === 'Feminist') {
-          next.lastEventId = 'person_feminist_callout';
-          pushLog(
-            `${agePrefix}: ${first} called you out in front of everyone for a sexist joke 🗣️`,
-            'normal',
-            {
-              eventKey: 'person_feminist_callout',
-              contactId: person.id,
-              contactName: person.name,
-              title: `${first} Challenged You!`,
-              emoji: '🗣️',
-              storyText: `${person.name} challenged you right in front of everybody for making a disrespectful joke.`,
-              choices: [
-                { id: 'apologize', label: 'Apologize 🙏' },
-                { id: 'argue', label: 'Argue Back 🗣️' },
-              ],
-            }
-          );
-        } else if (pType === 'Smart') {
-          next.lastEventId = 'person_smart_group';
-          const rollSmart = Math.random();
-          if (age <= 18 && rollSmart < 0.32) {
+        if (next.lastEventId !== candidateKey && smartAllowed && foolishAllowed) {
+          hasChoice = true;
+
+          if (pType === 'Feminist') {
+            next.lastEventId = 'person_feminist_callout';
             pushLog(
-              `${agePrefix}: ${first} spotted your crib notes and exposed your cheating! 😳`,
-              'bad',
-              {
-                eventKey: 'person_smart_cheating',
-                contactId: person.id,
-                contactName: person.name,
-                title: 'Exposed by Smart Mate!',
-                emoji: '😳',
-                storyText: `${person.name} caught you peeking at hidden notes and told the teacher.`,
-                choices: [
-                  { id: 'own_up', label: 'Own up & study 🙏' },
-                  { id: 'ignore_him', label: 'Ignore & stay salty 🙄' },
-                ],
-              }
-            );
-          } else if (rollSmart < 0.66) {
-            pushLog(
-              `${agePrefix}: ${first} invited you to a sharp study group at the Pretoria library 📚`,
-              'good',
-              {
-                eventKey: 'person_smart_study_group',
-                contactId: person.id,
-                contactName: person.name,
-                title: 'Study Group Invite',
-                emoji: '📚',
-                storyText: `${person.name} invited you to join their focused study group with snacks & past papers.`,
-                choices: [
-                  { id: 'join_group', label: 'Join study group 🧠' },
-                  { id: 'skip_group', label: 'Skip & chill instead 📱' },
-                ],
-              }
-            );
-          } else {
-            pushLog(
-              `${agePrefix}: ${first} offered to help you study so you pass your tests 📚`,
-              'good',
-              {
-                eventKey: 'person_smart_help',
-                contactId: person.id,
-                contactName: person.name,
-                title: 'Study Help Offer',
-                emoji: '📚',
-                storyText: `${person.name} brought neat revision notes and offered to help you study.`,
-                choices: [
-                  { id: 'thank', label: `Thank ${person.gender === 'Female' ? 'her' : 'him'} 😊` },
-                  { id: 'ignore', label: 'Ignore & scroll TikTok 📱' },
-                ],
-              }
-            );
-          }
-        } else if (pType === 'Foolish') {
-          next.lastEventId = 'person_foolish_group';
-          const getInTrouble = age <= 18 && Math.random() < 0.48;
-          if (getInTrouble) {
-            pushLog(
-              `${agePrefix}: ${first} dragged you into trouble with the teacher! 😬`,
-              'bad',
-              {
-                eventKey: 'person_foolish_trouble',
-                contactId: person.id,
-                contactName: person.name,
-                title: 'Dragged Into Trouble!',
-                emoji: '😬',
-                storyText: `${person.name} pulled a wild stunt and dragged you straight into trouble with the teacher.`,
-                choices: [
-                  { id: 'cover', label: 'Cover for them 😅' },
-                  { id: 'walk_away', label: 'Tell the truth & walk away 🚶' },
-                ],
-              }
-            );
-          } else {
-            pushLog(
-              `${agePrefix}: ${first} dared you to bunk and raid ripe mangoes over a wall 🥭`,
+              `${agePrefix}: ${first} called you out in front of everyone for a sexist joke 🗣️`,
               'normal',
               {
-                eventKey: 'person_foolish_dare',
+                eventKey: 'person_feminist_callout',
                 contactId: person.id,
                 contactName: person.name,
-                title: `${first}'s Wild Dare`,
-                emoji: '😈',
-                storyText: `${person.name} grinned and dared you to bunk and join their wild scheme.`,
+                title: `${first} Challenged You!`,
+                emoji: '🗣️',
+                storyText: `${person.name} challenged you right in front of everybody for making a disrespectful joke.`,
                 choices: [
-                  { id: 'join', label: `Join ${person.gender === 'Female' ? 'her' : 'him'} 😈` },
-                  { id: 'walk', label: 'Walk away 🚶' },
+                  { id: 'apologize', label: 'Apologize 🙏' },
+                  { id: 'argue', label: 'Argue Back 🗣️' },
                 ],
               }
             );
-          }
+          } else if (pType === 'Smart') {
+            next.lastEventId = 'person_smart_group';
+            const rollSmart = Math.random();
+            if (inSchoolNow && rollSmart < 0.32) {
+              pushLog(
+                `${agePrefix}: ${first} spotted your crib notes and exposed your cheating! 😳`,
+                'bad',
+                {
+                  eventKey: 'person_smart_cheating',
+                  contactId: person.id,
+                  contactName: person.name,
+                  title: 'Exposed by Smart Mate!',
+                  emoji: '😳',
+                  storyText: `${person.name} caught you peeking at hidden notes and told the teacher.`,
+                  choices: [
+                    { id: 'own_up', label: 'Own up & study 🙏' },
+                    { id: 'ignore_him', label: 'Ignore & stay salty 🙄' },
+                  ],
+                }
+              );
+            } else if (rollSmart < 0.66) {
+              pushLog(
+                `${agePrefix}: ${first} invited you to a sharp study group at the Pretoria library 📚`,
+                'good',
+                {
+                  eventKey: 'person_smart_study_group',
+                  contactId: person.id,
+                  contactName: person.name,
+                  title: 'Study Group Invite',
+                  emoji: '📚',
+                  storyText: `${person.name} invited you to join their focused study group with snacks & past papers.`,
+                  choices: [
+                    { id: 'join_group', label: 'Join study group 🧠' },
+                    { id: 'skip_group', label: 'Skip & chill instead 📱' },
+                  ],
+                }
+              );
+            } else {
+              pushLog(
+                `${agePrefix}: ${first} offered to help you study so you pass your tests 📚`,
+                'good',
+                {
+                  eventKey: 'person_smart_help',
+                  contactId: person.id,
+                  contactName: person.name,
+                  title: 'Study Help Offer',
+                  emoji: '📚',
+                  storyText: `${person.name} brought neat revision notes and offered to help you study.`,
+                  choices: [
+                    { id: 'thank', label: `Thank ${person.gender === 'Female' ? 'her' : 'him'} 😊` },
+                    { id: 'ignore', label: 'Ignore & scroll TikTok 📱' },
+                  ],
+                }
+              );
+            }
+          } else if (pType === 'Foolish') {
+            next.lastEventId = 'person_foolish_group';
+            const getInTrouble = inSchoolNow && Math.random() < 0.48;
+            if (getInTrouble) {
+              pushLog(
+                `${agePrefix}: ${first} dragged you into trouble with the teacher! 😬`,
+                'bad',
+                {
+                  eventKey: 'person_foolish_trouble',
+                  contactId: person.id,
+                  contactName: person.name,
+                  title: 'Dragged Into Trouble!',
+                  emoji: '😬',
+                  storyText: `${person.name} pulled a wild stunt and dragged you straight into trouble with the teacher.`,
+                  choices: [
+                    { id: 'cover', label: 'Cover for them 😅' },
+                    { id: 'walk_away', label: 'Tell the truth & walk away 🚶' },
+                  ],
+                }
+              );
+            } else {
+              pushLog(
+                `${agePrefix}: ${first} dared you to bunk and raid ripe mangoes over a wall 🥭`,
+                'normal',
+                {
+                  eventKey: 'person_foolish_dare',
+                  contactId: person.id,
+                  contactName: person.name,
+                  title: `${first}'s Wild Dare`,
+                  emoji: '😈',
+                  storyText: `${person.name} grinned and dared you to bunk and join their wild scheme.`,
+                  choices: [
+                    { id: 'join', label: `Join ${person.gender === 'Female' ? 'her' : 'him'} 😈` },
+                    { id: 'walk', label: 'Walk away 🚶' },
+                  ],
+                }
+              );
+            }
         } else if (pType === 'Street Smart') {
           next.lastEventId = candidateKey;
           pushLog(
@@ -5531,6 +6360,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
             }
           );
         }
+        }
       }
     }
 
@@ -5572,13 +6402,13 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       );
     }
 
-    // Boss Event Choice Box when working a job
-    if (!hasChoice && next.job && age >= 13 && Math.random() < 0.24) {
+    // Boss Event Choice Box ONLY when currently employed
+    if (!hasChoice && isEmployed(next) && age >= 13 && Math.random() < 0.24) {
       const bossEv = pick(BOSS_EVENTS);
       if (next.lastEventId !== bossEv.id) {
         hasChoice = true;
         next.lastEventId = bossEv.id;
-        pushLog(`${agePrefix}: [${next.job.title}] ${bossEv.description} ${bossEv.emoji}`, 'normal', {
+        pushLog(`${agePrefix}: [${next.job!.title}] ${bossEv.description} ${bossEv.emoji}`, 'normal', {
           eventKey: bossEv.id,
           title: bossEv.title,
           emoji: bossEv.emoji,
@@ -5593,7 +6423,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       const useDrugPool =
         (next.drugAddiction ?? 0) >= 15 && (Math.random() < 0.5 || !next.partner);
       const scen = useDrugPool ? pick(DRUG_INTERACTIONS) : pick(DATING_DRAMA_EVENTS);
-      if (next.lastEventId !== scen.id) {
+      if (next.lastEventId !== scen.id && (useDrugPool || age >= 16)) {
         hasChoice = true;
         next.lastEventId = scen.id;
         pushLog(`${agePrefix}: ${scen.description} ${scen.emoji}`, 'normal', {
@@ -5607,7 +6437,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     }
 
     // Batch 1 Structured Job Interaction Check
-    if (!hasChoice && age >= 18 && next.job && Math.random() < 0.32) {
+    if (!hasChoice && age >= 18 && isEmployed(next) && next.job && Math.random() < 0.32) {
       const jInt = pickJobInteractionForJob(next.job.id, next.seenEvents);
       if (jInt && jInt.id !== next.lastEventId) {
         hasChoice = true;
@@ -5623,9 +6453,18 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
     }
 
-    // 185+ Distinct General SA Interactions Pool (Drugs, Gangs, Hardships, Fights, Age-Bracket Robberies, Everyday Mzansi)
+    // 185+ Distinct General SA Interactions Pool (strictly filtered by eligibility tags & illness cooldown)
     if (!hasChoice && Math.random() < 0.44) {
-      const saBracket = SA_180_INTERACTIONS.filter((ev) => age >= ev.minAge && age <= ev.maxAge);
+      const saBracket = SA_180_INTERACTIONS.filter(
+        (ev) =>
+          age >= ev.minAge &&
+          age <= ev.maxAge &&
+          checkEventEligibility(
+            next,
+            inferEventTagsFromText(ev.id, `${ev.title} ${ev.description}`, ev.minAge, ev.maxAge),
+            ev.id
+          ).eligible
+      );
       const saNonRepeat = saBracket.filter((ev) => ev.id !== next.lastEventId);
       const saPool = saNonRepeat.length > 0 ? saNonRepeat : saBracket;
       let unseenSa = saPool.filter((ev) => !next.seenEvents.includes(ev.id));
@@ -5636,6 +6475,8 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
       if (unseenSa.length > 0) {
         const saEv = pick(unseenSa);
+        const saTags = inferEventTagsFromText(saEv.id, `${saEv.title} ${saEv.description}`, saEv.minAge, saEv.maxAge);
+        next.eventCooldowns = markEventFired(next.eventCooldowns, saTags, saEv.id, age);
         next.seenEvents.push(saEv.id);
         next.lastEventId = saEv.id;
         hasChoice = true;
@@ -5692,7 +6533,15 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     if (!hasChoice && Math.random() < 0.45) {
       const pCls: SocialClassId = next.socialClass ?? 'MIDDLE';
       const clsBracket = SA_CLASS_EVENTS.filter(
-        (ev) => age >= ev.minAge && age <= ev.maxAge && ev.allowedClasses.includes(pCls)
+        (ev) =>
+          age >= ev.minAge &&
+          age <= ev.maxAge &&
+          ev.allowedClasses.includes(pCls) &&
+          checkEventEligibility(
+            next,
+            KNOWN_EVENT_TAGS[ev.id] ?? inferEventTagsFromText(ev.id, `${ev.title} ${ev.getDescription(pCls)}`, ev.minAge, ev.maxAge),
+            ev.id
+          ).eligible
       );
       const clsNonRepeat = clsBracket.filter((ev) => ev.id !== next.lastEventId);
       const clsPool = clsNonRepeat.length > 0 ? clsNonRepeat : clsBracket;
@@ -5704,16 +6553,25 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
       if (unseenCls.length > 0) {
         const cEv = pick(unseenCls);
+        const cTags =
+          KNOWN_EVENT_TAGS[cEv.id] ??
+          inferEventTagsFromText(cEv.id, `${cEv.title} ${cEv.getDescription(pCls)}`, cEv.minAge, cEv.maxAge);
+        next.eventCooldowns = markEventFired(next.eventCooldowns, cTags, cEv.id, age);
         next.seenEvents.push(cEv.id);
         next.lastEventId = cEv.id;
         hasChoice = true;
-        const desc = cEv.getDescription(pCls);
+        // Sandton family / private hospital text only when player actually matches Sandton / medical aid / rich family
+        const effectiveCls: SocialClassId =
+          cEv.id === 'cls_shared_sick' && pCls === 'RICH' && !matchesSandtonPrivateHospital(next)
+            ? 'MIDDLE'
+            : pCls;
+        const desc = cEv.getDescription(effectiveCls);
         pushLog(`${agePrefix}: ${desc}`, 'normal', {
           eventKey: cEv.id,
           title: cEv.title,
           emoji: cEv.emoji,
           storyText: desc,
-          choices: cEv.getChoices(pCls).map((c) => ({ id: c.id, label: c.label })),
+          choices: cEv.getChoices(effectiveCls).map((c) => ({ id: c.id, label: c.label })),
         });
       }
     }
@@ -5723,7 +6581,12 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         (s) =>
           age >= s.minAge &&
           age <= s.maxAge &&
-          !(activeCareerWorld === 'crime' && /bully|bullied|school/i.test(`${s.id} ${s.title} ${s.description}`))
+          !(activeCareerWorld === 'crime' && /bully|bullied|school/i.test(`${s.id} ${s.title} ${s.description}`)) &&
+          checkEventEligibility(
+            next,
+            inferEventTagsFromText(s.id, `${s.title} ${s.description}`, s.minAge, s.maxAge),
+            s.id
+          ).eligible
       );
       const fiftyNonRepeat = fiftyBracket.filter((s) => s.id !== next.lastEventId);
       const fiftyPool = fiftyNonRepeat.length > 0 ? fiftyNonRepeat : fiftyBracket;
@@ -5788,7 +6651,12 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         (ev) =>
           age >= ev.minAge &&
           age <= ev.maxAge &&
-          !(activeCareerWorld === 'crime' && /bully|bullied|school/i.test(`${ev.id} ${ev.title} ${ev.description}`))
+          !(activeCareerWorld === 'crime' && /bully|bullied|school/i.test(`${ev.id} ${ev.title} ${ev.description}`)) &&
+          checkEventEligibility(
+            next,
+            KNOWN_EVENT_TAGS[ev.id] ?? inferEventTagsFromText(ev.id, `${ev.title} ${ev.description}`, ev.minAge, ev.maxAge),
+            ev.id
+          ).eligible
       );
       const nonRepeatPool = bracketPool.filter((ev) => ev.id !== next.lastEventId);
       const activePool = nonRepeatPool.length > 0 ? nonRepeatPool : bracketPool;
@@ -5802,6 +6670,10 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
 
       if (unseen.length > 0) {
         const ev = pick(unseen);
+        const evTags =
+          KNOWN_EVENT_TAGS[ev.id] ??
+          inferEventTagsFromText(ev.id, `${ev.title} ${ev.description}`, ev.minAge, ev.maxAge);
+        next.eventCooldowns = markEventFired(next.eventCooldowns, evTags, ev.id, age);
         next.seenEvents.push(ev.id);
         next.lastEventId = ev.id;
         hasChoice = true;
@@ -5813,8 +6685,8 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       }
     }
 
-    // Job Challenge random events (Sleeping, Coworker Snitched, Missed Deadline)
-    if (!hasChoice && next.job && age >= 13 && Math.random() < 0.22) {
+    // Job Challenge random events (ONLY when employed)
+    if (!hasChoice && isEmployed(next) && next.job && age >= 13 && Math.random() < 0.22) {
       const challengeRoll = pick(['job_challenge_sleep', 'job_challenge_snitch', 'job_challenge_deadline'] as const);
       hasChoice = true;
       next.lastEventId = challengeRoll;
@@ -5853,6 +6725,20 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
           ],
         });
       }
+    }
+
+    // Generic age-appropriate fallback if no special event qualified (never force an ineligible event)
+    if (!hasChoice && age >= 5 && !next.prison?.inPrison && Math.random() < 0.28) {
+      const fb = pickGenericFallbackEvent(next);
+      hasChoice = true;
+      next.lastEventId = fb.eventKey;
+      pushLog(`${agePrefix}: ${fb.emoji} ${fb.storyText}`, 'normal', {
+        eventKey: fb.eventKey,
+        title: fb.title,
+        emoji: fb.emoji,
+        storyText: fb.storyText,
+        choices: fb.choices,
+      });
     }
 
     // Revenge System Escalation & Random Threats when free
@@ -6104,6 +6990,8 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     pushLog(sLog, 'normal');
   }
 
+  advanceFarmingOnAgeUp(next, periodMonths);
+
   // Advance Living Nation WorldState strictly ONCE per valid Age-Up
   if (next.worldState) {
     next.worldState = advanceWorldStateOnce(next.worldState, { monthsAdvanced: periodMonths });
@@ -6163,6 +7051,13 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     next.soccerCareer = sc;
   }
 
+  if (crossedNewYear && !newLogs.some((item) => item.age === next.age)) {
+    pushLog(`${agePrefix}: Another year began.`, 'normal');
+  }
+  if (next.lastBillReceipt) {
+    next.lastBillReceipt.age = next.age;
+    next.lastBillReceipt.months = next.months;
+  }
   next.logs = [...next.logs, ...newLogs];
   stepLifePathCycle(next, {
     allowMovieEvent: !hasChoice && !next.pendingChildLunch && !next.pendingLifePathOffer,
@@ -8569,6 +9464,33 @@ export function resolveInlineChoice(prev: SimState, logId: string, choiceId: str
     if (cwRes.fatal) {
       fatalViolence = true;
     }
+  } else if (eventKey.startsWith('fallback_')) {
+    if (eventKey === 'fallback_job_hunt') {
+      stats = choiceId === 'send_cv' ? { smarts: 2, happiness: 2 } : { happiness: 3 };
+      logText =
+        choiceId === 'send_cv'
+          ? 'You sent out fresh CV applications and tightened your profile. Opportunities are warming up! 📄'
+          : 'You messaged contacts about casual weekend shifts and got a few leads. 🤝';
+      tone = 'good';
+    } else if (eventKey === 'fallback_braai') {
+      stats = choiceId === 'go_braai' ? { happiness: 6, health: 1 } : { happiness: 2 };
+      logText =
+        choiceId === 'go_braai'
+          ? 'You pulled through for Mama’s relaxed Sunday braai with chakalaka and warm laughter! 🔥'
+          : 'You sent love to Mama and promised to catch up soon. ❤️';
+      tone = 'good';
+    } else if (eventKey === 'fallback_health_check') {
+      stats = { health: choiceId === 'walk' ? 4 : 3, happiness: 2 };
+      logText =
+        choiceId === 'walk'
+          ? 'Your brisk 20-minute walk left your head clear and energy lifted! 🚶'
+          : 'Early rest and plenty of water helped you recharge smoothly. 💧';
+      tone = 'good';
+    } else {
+      stats = { happiness: 2 };
+      logText = 'You handled the quiet moment calmly and moved on with your day. 😊';
+      tone = 'normal';
+    }
   } else {
     const ev = MONTHLY_EVENTS.find((e) => e.id === eventKey);
     const choice = ev?.choices.find((c) => c.id === choiceId);
@@ -9085,6 +10007,13 @@ export function askForRaise(prev: SimState): { state: SimState; ok: boolean; msg
     return { state: next, ok: true, msg: `${msg} (+${formatRand(bonus)})` };
   }
 
+  if (next.job && next.job.sector === 'Music' && next.job.monthlySalary === 0) {
+    return {
+      state: prev,
+      ok: false,
+      msg: 'Independent artists earn through bookings, streams & releases — not fixed salary raises.',
+    };
+  }
   const approvalChance = next.stats.smarts >= 70 ? 0.55 : 0.4;
   if (Math.random() < approvalChance) {
     const raise = Math.max(800, Math.round(next.job!.monthlySalary * (0.1 + Math.random() * 0.08)));
@@ -9547,6 +10476,10 @@ export function buyCarListing(
   car: CarListingDef
 ): { state: SimState; ok: boolean; msg: string } {
   if (!prev.alive) return { state: prev, ok: false, msg: 'Start a new life first.' };
+  const carGate = checkFeatureGate(prev, { unlockAge: 21, field: 'Learners' });
+  if (carGate.state !== 'qualified' && carGate.state !== 'active') {
+    return { state: prev, ok: false, msg: carGate.reasonText };
+  }
   const vatRate = prev.worldState?.government.policies.vatRate ?? 0.15;
   const vatInfo = calculateVatBreakdown(car.price, vatRate);
   if (prev.money < vatInfo.totalWithVat) {
@@ -9592,6 +10525,9 @@ export function buyHouseListing(
   house: HouseListingDef
 ): { state: SimState; ok: boolean; msg: string } {
   if (!prev.alive) return { state: prev, ok: false, msg: 'Start a new life first.' };
+  if (prev.age < 25) {
+    return { state: prev, ok: false, msg: `🔒 Unlocks at Age 25. You are Age ${prev.age}.` };
+  }
   const worldMods = prev.worldState ? computeWorldModifiers(prev.worldState) : null;
   const scaledPrice = Math.round(house.price * (worldMods?.propertyPriceMultiplier ?? 1));
   const vatRate = prev.worldState?.government.policies.vatRate ?? 0.15;
@@ -9695,6 +10631,9 @@ export function sellHouseListing(prev: SimState, houseUid: string): { state: Sim
   const next: SimState = structuredClone(prev);
   const resale = Math.round(target.price * 0.85);
   next.ownedHouses = (next.ownedHouses ?? []).filter((h) => h.uid !== houseUid);
+  if (next.primaryResidenceHouseUid === houseUid) {
+    next.primaryResidenceHouseUid = null;
+  }
   next.ownedAssets.house = Math.max(0, (next.ownedAssets.house ?? 1) - 1);
   next.money += resale;
   const agePrefix = formatAgeLabel(next.age, next.months);
@@ -9708,6 +10647,29 @@ export function sellHouseListing(prev: SimState, houseUid: string): { state: Sim
   });
   syncDynamicClass(next);
   return { state: next, ok: true, msg };
+}
+
+/** Explicitly move into an owned house as primary residence, ending any active rental lease. */
+export function moveIntoOwnedHouse(prev: SimState, houseUid: string): { state: SimState; ok: boolean; msg: string } {
+  const target = (prev.ownedHouses ?? []).find((h) => h.uid === houseUid);
+  if (!target) return { state: prev, ok: false, msg: 'Owned property not found.' };
+  const next: SimState = structuredClone(prev);
+  next.primaryResidenceHouseUid = target.uid;
+  next.hasActiveRentalLease = false;
+  next.livingPlaceId = 'suburb_house';
+  next.livingAtHome = false;
+  next.evictionWarnings = 0;
+  next.jobLossEvictionPending = false;
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  next.logs.push({
+    id: `log_moveown_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: Moved into owned home ${target.name} (${target.location}). Rental lease ended! 🏠`,
+    tone: 'milestone',
+  });
+  syncDynamicClass(next);
+  return { state: next, ok: true, msg: `Moved into ${target.name}. You no longer pay landlord rent!` };
 }
 
 export function sellBusinessListing(prev: SimState, shopUid: string): { state: SimState; ok: boolean; msg: string } {
@@ -10331,7 +11293,50 @@ export function reincarnateAsChild(prev: SimState): SimState {
   const childFirst = genName.firstName;
   const childName = `${childFirst} ${surname}`;
 
-  const inheritedMoney = Math.round(Math.max(0, prev.money) * 0.2);
+  const houses = prev.ownedHouses ?? [];
+  const shops = prev.ownedShops ?? [];
+  const housesValueZar = houses.reduce((s, h) => s + (h.price ?? 0), 0);
+  const businessesValueZar = shops.reduce((s, b) => s + ((b as any).price ?? (b as any).value ?? 0), 0);
+  const kidsCount = Math.max(prev.kidsCount ?? 0, (prev.contacts ?? []).filter((c) => c.group === 'Kids').length);
+  const settlement = computeEstateSettlement({
+    cashZar: prev.money,
+    housesCount: houses.length,
+    housesValueZar,
+    businessesCount: shops.length,
+    businessesValueZar,
+    kidsCount,
+    hasPartner: Boolean(prev.partner),
+    will: prev.legacyPlan,
+  });
+  const inheritedMoney = settlement.heirShareZar;
+  const legacyScore = calculateLegacyScore({
+    netWorthZar: settlement.grossEstateZar,
+    age: prev.age,
+    generation: prev.generation ?? 1,
+    achievementsCount: (prev.unlockedAchievements ?? []).length,
+    kidsCount,
+    fame: Math.max(prev.musicFame ?? 0, prev.actorFame ?? 0),
+    businessesCount: shops.length,
+    propertiesCount: houses.length,
+    educationLevelBonus: prev.universityDegree ? 300 : prev.matricTier === 'BACHELOR' ? 150 : 0,
+    hasPoliticalOffice: Boolean(prev.politicalOffice),
+    hasCriminalRecord: Boolean(prev.hasCriminalRecord),
+  });
+  const prevLegacyHistory = Array.isArray(prev.legacyHistory) ? prev.legacyHistory : [];
+  const parentLegacyRecord: LegacyGenerationRecord = {
+    generation: prev.generation ?? 1,
+    name: prev.name,
+    ageDied: prev.age,
+    deathCause: prev.deathCause ?? 'Natural causes',
+    finalNetWorthZar: settlement.grossEstateZar,
+    estateDutyPaidZar: settlement.estateDutyZar,
+    inheritedByChildZar: inheritedMoney,
+    businessesPassedCount: settlement.businessesPassedCount,
+    propertiesPassedCount: settlement.propertiesPassedCount,
+    legacyScore,
+    achievementsCount: (prev.unlockedAchievements ?? []).length,
+    careerTitle: prev.job?.title ?? 'Citizen',
+  };
   const nextGen = (prev.generation ?? 1) + 1;
   const parentRole = childGender === 'Male' ? 'Son' : 'Daughter';
   const parentNote = `${parentRole} of ${prev.name}`;
@@ -10362,6 +11367,17 @@ export function reincarnateAsChild(prev: SimState): SimState {
   };
 
   const childRace: RaceBackground = prev.playerRace ?? inferRaceFromName(prev.name);
+  const carriedEconomy: LivingEconomyState | undefined = prev.livingEconomy
+    ? {
+        ...prev.livingEconomy,
+        creditScore: 620,
+        retirementFundZar: 0,
+        monthlyRetirementContributionZar: 0,
+        lastProcessedPeriodKey: null,
+        history: [...(prev.livingEconomy.history ?? [])],
+        periodsVisitedProvinces: [...(prev.livingEconomy.periodsVisitedProvinces ?? [])],
+      }
+    : undefined;
   return {
     id: `sim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name: childName,
@@ -10370,7 +11386,7 @@ export function reincarnateAsChild(prev: SimState): SimState {
     city: `${cls.birthplace}, South Africa`,
     age: 1,
     months: 0,
-    money: 0,
+    money: inheritedMoney,
     stats: {
       health: cls.startStats.health,
       happiness: cls.startStats.happiness,
@@ -10390,10 +11406,14 @@ export function reincarnateAsChild(prev: SimState): SimState {
     workHardCooldown: 0,
     partner: null,
     contacts: buildDefaultContacts(1, surname, childRace),
-    ownedAssets: { phone: 0, car: 0, house: 0 },
+    ownedAssets: {
+      phone: 0,
+      car: 0,
+      house: settlement.propertiesPassedCount > 0 ? houses.length : 0,
+    },
     ownedCars: [],
-    ownedHouses: [],
-    ownedShops: [],
+    ownedHouses: settlement.propertiesPassedCount > 0 ? houses : [],
+    ownedShops: settlement.businessesPassedCount > 0 ? shops : [],
     primarySchool: pick(SA_PRIMARY_SCHOOLS),
     highSchool: pickHighSchool(childGender),
     toddlerSkills: createInitialToddlerSkills(1, 0),
@@ -10406,7 +11426,11 @@ export function reincarnateAsChild(prev: SimState): SimState {
         id: `log_0_${Date.now()}`,
         age: 1,
         months: 0,
-        text: `${formatAgeLabel(1, 0)}: Born as ${childName} (${parentNote} · Generation ${nextGen})! Inherited ${formatRand(inheritedMoney)} (20% of parent's wealth) 👶`,
+        text: `${formatAgeLabel(1, 0)}: Born as ${childName} (${parentNote} · Generation ${nextGen})! Inherited ${formatRand(inheritedMoney)}${
+          settlement.estateDutyZar > 0 ? ` (after ${formatRand(settlement.estateDutyZar)} SA Estate Duty)` : ''
+        }${settlement.propertiesPassedCount > 0 ? ` · ${settlement.propertiesPassedCount} propert${settlement.propertiesPassedCount === 1 ? 'y' : 'ies'}` : ''}${
+          settlement.businessesPassedCount > 0 ? ` · ${settlement.businessesPassedCount} business${settlement.businessesPassedCount === 1 ? '' : 'es'}` : ''
+        }. ${settlement.familyDisputeSummary} 👶`,
         tone: 'milestone',
       },
     ],
@@ -10433,6 +11457,9 @@ export function reincarnateAsChild(prev: SimState): SimState {
     generation: nextGen,
     parentNote,
     familyTree: [...prevTree, parentRecord],
+    legacyHistory: [...prevLegacyHistory, parentLegacyRecord],
+    legacyPlan: prev.legacyPlan,
+    livingEconomy: carriedEconomy,
     peakHappiness: cls.startStats.happiness,
     fightsCount: 0,
     hurtCount: 0,
@@ -10489,8 +11516,39 @@ export function reincarnateAsChild(prev: SimState): SimState {
     kidsCount: 0,
     cheatedCaughtCount: 0,
     betrayedCount: 0,
-    unlockedAchievements: prev.unlockedAchievements ?? [],
+    unlockedAchievements: Array.from(new Set(prev.unlockedAchievements ?? [])),
     pendingAchievementToast: null,
+    pendingAchievementToastQueue: [],
+    achievementsSilentSeedDone: true,
+    lastAchievementLogPeriodKey: null,
+    qualifiedFields: [],
+    studyProgressByField: {},
+    studySessionsUsedThisPeriod: 0,
+    lastLevelUnlockLoggedAge: 0,
+    pendingLevelUnlockToast: null,
+    pendingQualificationToast: null,
+    pendingPopupQueue: [],
+    pendingEyeExam: null,
+    eyeExamCooldownYears: 0,
+    wearsGlasses: false,
+    magicLessonsUnlocked: false,
+    magicSkill: 0,
+    stepParents: [],
+    stepSiblings: [],
+    bestFriendIds: [],
+    heirlooms: prev.heirlooms ? [...prev.heirlooms] : [],
+    lastHeirloomClaimDate: prev.lastHeirloomClaimDate ?? null,
+    awardedRibbons: prev.awardedRibbons ? [...prev.awardedRibbons] : [],
+    eventCooldowns: {},
+    parentIllnessActive: null,
+    parentsDivorced: false,
+    parentRemarried: false,
+    phoneJobApps: [],
+    phoneJobCooldowns: {},
+    pendingPhoneJobPopup: null,
+    musicHobby: { ...DEFAULT_MUSIC_HOBBY, songs: [] },
+    ministryCareer: { ...DEFAULT_MINISTRY_STATE },
+    politicsCampaign: null,
     evictionWarnings: 0,
     unemployedAgeUpsOutside: 0,
     jobLossEvictionPending: false,
@@ -11412,14 +12470,19 @@ export function payPrisonBail(prev: SimState): { state: SimState; ok: boolean; m
 
 export function servePrisonFiveMonths(prev: SimState): { state: SimState; msg: string } {
   if (!prev.prison?.inPrison) return { state: prev, msg: 'Not in prison.' };
+  const prevTotalMonths = prev.age * 12 + (prev.months ?? 0);
   const res = ageUpLife(prev);
+  const elapsed = res.state.age * 12 + (res.state.months ?? 0) - prevTotalMonths;
+  if (elapsed <= 0) {
+    return { state: res.state, msg: 'Resolve the pending event before serving time.' };
+  }
   if (!res.state.prison) {
     return { state: res.state, msg: '🕊️ Sentence complete — You are free!' };
   }
   const p = ensurePrisonDetails(res.state.prison);
   return {
     state: res.state,
-    msg: `Served 5 months (${formatPrisonSentenceLeft(p)} left).`,
+    msg: `Served ${elapsed} month${elapsed === 1 ? '' : 's'} (${formatPrisonSentenceLeft(p)} left).`,
   };
 }
 
@@ -12645,6 +13708,8 @@ export function selectLivingPlace(
   const agePrefix = formatAgeLabel(next.age, next.months);
   const wasPayingParents = next.livingPlaceId === 'parents_paid';
   next.livingPlaceId = place.id;
+  next.primaryResidenceHouseUid = null;
+  next.hasActiveRentalLease = place.id !== 'parents_free' && place.id !== 'homeless';
   next.livingAtHome = place.id === 'parents_free' || place.id === 'parents_paid';
   next.needsLivingMoveChoice = false;
   next.evictionWarnings = 0;
@@ -13336,11 +14401,43 @@ export function watchTVChannel(
 // ACHIEVEMENTS, REVENGE, COURT, REAL PRISON & RELATIONSHIPS
 // ==========================================
 
-function syncAchievements(next: SimState): void {
+const ACHIEVEMENT_LOG_REGEX = /🏆\s*Achievement:/i;
+
+export function cleanAchievementSpamFromLogs(logs: LogItem[]): LogItem[] {
+  if (!Array.isArray(logs) || logs.length === 0) return [];
+  // Deduplicate exact log IDs first so no entry can render twice
+  const seenIds = new Set<string>();
+  const deduped: LogItem[] = [];
+  for (const item of logs) {
+    if (!item || typeof item.id !== 'string' || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    deduped.push(item);
+  }
+  // Count achievement lines per age group; if any age has > 3 achievement lines, keep only the FIRST 1
+  const achCountByAge = new Map<number, number>();
+  for (const item of deduped) {
+    if (ACHIEVEMENT_LOG_REGEX.test(item.text || '')) {
+      achCountByAge.set(item.age, (achCountByAge.get(item.age) ?? 0) + 1);
+    }
+  }
+  const keptAchByAge = new Set<number>();
+  return deduped.filter((item) => {
+    if (!ACHIEVEMENT_LOG_REGEX.test(item.text || '')) return true;
+    const totalForAge = achCountByAge.get(item.age) ?? 0;
+    if (totalForAge <= 3) return true;
+    if (keptAchByAge.has(item.age)) return false;
+    keptAchByAge.add(item.age);
+    return true;
+  });
+}
+
+function runEvaluateAchievements(next: SimState) {
   const ent = next.entrepreneurship;
   const mus = next.musicCareer;
-  const { nextUnlocked, newlyUnlocked } = evaluateAchievements({
+  const existing = Array.from(new Set(next.unlockedAchievements ?? []));
+  return evaluateAchievements({
     ...next,
+    unlockedAchievements: existing,
     entrepreneurship: ent
       ? {
           companies: ent.companies.map((c) => ({
@@ -13362,29 +14459,246 @@ function syncAchievements(next: SimState): void {
         }
       : undefined,
   });
-  next.unlockedAchievements = nextUnlocked;
-  if (newlyUnlocked.length > 0) {
+}
+
+export function seedRetroactiveAchievementsSilently(next: SimState): SimState {
+  const { nextUnlocked } = runEvaluateAchievements(next);
+  next.unlockedAchievements = Array.from(new Set(nextUnlocked));
+  next.achievementsSilentSeedDone = true;
+  next.pendingAchievementToast = null;
+  next.pendingAchievementToastQueue = [];
+  return next;
+}
+
+function syncAchievements(next: SimState, opts?: { silent?: boolean }): void {
+  const prevSet = new Set(next.unlockedAchievements ?? []);
+  const { nextUnlocked, newlyUnlocked } = runEvaluateAchievements(next);
+  next.unlockedAchievements = Array.from(new Set(nextUnlocked));
+
+  // Strictly block duplicates: only truly never-before-seen IDs may notify
+  const fresh = newlyUnlocked.filter((ach) => !prevSet.has(ach.id));
+  if (fresh.length === 0) return;
+
+  // Silent catch-up on older existing saves (no retroactive dump of age 6/13/18 trophies!)
+  if (opts?.silent || (!next.achievementsSilentSeedDone && next.age >= 18)) {
+    next.achievementsSilentSeedDone = true;
+    return;
+  }
+
+  // Max 1 achievement line in Life Log per age-up / period.
+  const periodKey = `Y${next.age}M${next.months ?? 0}`;
+  const alreadyLoggedThisPeriod = next.lastAchievementLogPeriodKey === periodKey;
+  const agePrefix = formatAgeLabel(next.age, next.months ?? 0);
+
+  let toToast: AchievementDef[] = fresh;
+  if (!alreadyLoggedThisPeriod) {
+    const primary = fresh[0];
+    next.lastAchievementLogPeriodKey = periodKey;
+    next.logs.push({
+      id: `log_ach_${primary.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      age: next.age,
+      months: next.months ?? 0,
+      text: `${agePrefix} - 🏆 Achievement: ${primary.title} - ${primary.description}`,
+      tone: 'milestone',
+    });
+    toToast = fresh.slice(1);
     if (!next.pendingAchievementToast) {
-      next.pendingAchievementToast = newlyUnlocked[0];
+      next.pendingAchievementToast = primary;
+    } else {
+      toToast = [primary, ...toToast];
     }
-    const agePrefix = formatAgeLabel(next.age, next.months);
-    for (const ach of newlyUnlocked) {
-      next.logs.push({
-        id: `log_ach_${ach.id}_${Date.now()}`,
-        age: next.age,
-        months: next.months,
-        text: `${agePrefix} - 🏆 Achievement: ${ach.title} - ${ach.description}`,
-        tone: 'milestone',
-      });
+  }
+
+  if (toToast.length > 0) {
+    const queue = Array.isArray(next.pendingAchievementToastQueue)
+      ? [...next.pendingAchievementToastQueue]
+      : [];
+    const seenQueueIds = new Set(queue.map((a) => a.id));
+    if (next.pendingAchievementToast) seenQueueIds.add(next.pendingAchievementToast.id);
+    for (const ach of toToast) {
+      if (!next.pendingAchievementToast) {
+        next.pendingAchievementToast = ach;
+        seenQueueIds.add(ach.id);
+      } else if (!seenQueueIds.has(ach.id)) {
+        queue.push(ach);
+        seenQueueIds.add(ach.id);
+      }
     }
+    next.pendingAchievementToastQueue = queue.slice(0, 8);
   }
 }
 
 export function dismissPendingAchievement(prev: SimState): SimState {
-  if (!prev.pendingAchievementToast) return prev;
+  const queue = Array.isArray(prev.pendingAchievementToastQueue)
+    ? [...prev.pendingAchievementToastQueue]
+    : [];
+  if (!prev.pendingAchievementToast && queue.length === 0) return prev;
   const next: SimState = structuredClone(prev);
-  next.pendingAchievementToast = null;
+  const nextItem = queue.shift() ?? null;
+  next.pendingAchievementToast = nextItem;
+  next.pendingAchievementToastQueue = queue;
   return next;
+}
+
+export function studyQualificationField(
+  prev: SimState,
+  field: QualificationFieldId,
+  rng?: () => number
+): {
+  state: SimState;
+  ok: boolean;
+  tired?: boolean;
+  readyForExam?: boolean;
+  progressPct: number;
+  msg: string;
+} {
+  if (!prev.alive) {
+    return { state: prev, ok: false, progressPct: 0, msg: 'Start a new life first.' };
+  }
+  const def = QUALIFICATION_FIELDS[field];
+  if (prev.age < def.unlockAge) {
+    return {
+      state: prev,
+      ok: false,
+      progressPct: 0,
+      msg: `🔒 Unlocks at Age ${def.unlockAge}. You are Age ${prev.age}.`,
+    };
+  }
+  if (isFieldQualified(prev, field)) {
+    return {
+      state: prev,
+      ok: true,
+      progressPct: 100,
+      msg: `✅ Already qualified in ${def.shortLabel}!`,
+    };
+  }
+
+  const currentProgress = getFieldProgress(prev, field);
+  const sessionsUsed = prev.studySessionsUsedThisPeriod ?? 0;
+  const step = computeStudyStep({
+    field,
+    smarts: prev.stats.smarts,
+    currentProgress,
+    sessionsUsed,
+    rng,
+  });
+
+  if (!step.ok) {
+    return {
+      state: prev,
+      ok: false,
+      tired: step.tired,
+      readyForExam: step.readyForExam,
+      progressPct: currentProgress,
+      msg: step.logText,
+    };
+  }
+
+  const next: SimState = structuredClone(prev);
+  next.studyProgressByField = { ...(next.studyProgressByField ?? {}), [field]: step.nextProgress };
+  next.studySessionsUsedThisPeriod = step.sessionsUsed;
+  next.stats.smarts = clampStat(next.stats.smarts + step.smartsDelta);
+  next.stats.happiness = clampStat(next.stats.happiness + step.happinessDelta);
+
+  const agePrefix = formatAgeLabel(next.age, next.months ?? 0);
+  next.logs.push({
+    id: `log_study_${field}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    age: next.age,
+    months: next.months ?? 0,
+    text: `${agePrefix}: ${step.logText}`,
+    tone: 'normal',
+  });
+
+  return {
+    state: next,
+    ok: true,
+    readyForExam: step.readyForExam,
+    progressPct: step.nextProgress,
+    msg: step.logText,
+  };
+}
+
+export function writeQualificationExam(
+  prev: SimState,
+  field: QualificationFieldId,
+  rng?: () => number
+): {
+  state: SimState;
+  passed: boolean;
+  passChancePct: number;
+  progressPct: number;
+  msg: string;
+} {
+  if (!prev.alive) {
+    return { state: prev, passed: false, passChancePct: 0, progressPct: 0, msg: 'Start a new life first.' };
+  }
+  const def = QUALIFICATION_FIELDS[field];
+  const curProgress = getFieldProgress(prev, field);
+  if (isFieldQualified(prev, field)) {
+    return {
+      state: prev,
+      passed: true,
+      passChancePct: 100,
+      progressPct: 100,
+      msg: `Already qualified in ${def.shortLabel}.`,
+    };
+  }
+  if (curProgress < 100) {
+    return {
+      state: prev,
+      passed: false,
+      passChancePct: 0,
+      progressPct: curProgress,
+      msg: `Need 100% study progress in ${def.shortLabel} first (currently ${curProgress}%).`,
+    };
+  }
+
+  const passChancePct = getExamPassChancePct(prev.stats.smarts, curProgress);
+  const roll = (rng ? rng() : Math.random()) * 100;
+  const passed = roll <= passChancePct;
+  const next: SimState = structuredClone(prev);
+  const agePrefix = formatAgeLabel(next.age, next.months ?? 0);
+
+  if (passed) {
+    const qSet = new Set<string>(next.qualifiedFields ?? []);
+    qSet.add(field);
+    next.qualifiedFields = Array.from(qSet);
+    next.studyProgressByField = { ...(next.studyProgressByField ?? {}), [field]: 100 };
+    next.pendingQualificationToast = `🎓 Qualification Unlocked: ${def.shortLabel}`;
+    next.stats.happiness = clampStat(next.stats.happiness + 8);
+    next.stats.smarts = clampStat(next.stats.smarts + 3);
+    const msg = `I passed my ${def.shortLabel} final exam! I am now qualified to work as a ${def.exampleRole}.`;
+    next.logs.push({
+      id: `log_exam_pass_${field}_${Date.now()}`,
+      age: next.age,
+      months: next.months ?? 0,
+      text: `${agePrefix}: ${msg}`,
+      tone: 'milestone',
+    });
+    return { state: next, passed: true, passChancePct, progressPct: 100, msg };
+  }
+
+  next.studyProgressByField = { ...(next.studyProgressByField ?? {}), [field]: 70 };
+  next.stats.happiness = clampStat(next.stats.happiness - 6);
+  const msg = `I failed my ${def.shortLabel} exam. I need to study more.`;
+  next.logs.push({
+    id: `log_exam_fail_${field}_${Date.now()}`,
+    age: next.age,
+    months: next.months ?? 0,
+    text: `${agePrefix}: ${msg}`,
+    tone: 'bad',
+  });
+  return { state: next, passed: false, passChancePct, progressPct: 70, msg };
+}
+
+export function dismissQualificationToast(prev: SimState): SimState {
+  if (!prev.pendingQualificationToast) return prev;
+  return { ...prev, pendingQualificationToast: null };
+}
+
+export function dismissLevelUnlockToast(prev: SimState): SimState {
+  if (!prev.pendingLevelUnlockToast) return prev;
+  return { ...prev, pendingLevelUnlockToast: null };
 }
 
 function registerMurderRevenge(next: SimState, victimName: string, killedAvengerId?: string): void {
@@ -13703,14 +15017,14 @@ export function performPrisonTabAction(
   if ((p.hospitalMonthsLeft ?? 0) > 0) {
     return {
       state: prev,
-      msg: '🏥 You are recovering in the Prison Hospital for 1 month — tap Serve Time (-5 months) first!',
+      msg: '🏥 You are recovering in the Prison Hospital for 1 month — tap Serve Time (-6 months) first!',
       tone: 'bad',
     };
   }
   if ((p.solitaryMonthsLeft ?? 0) > 0) {
     return {
       state: prev,
-      msg: '🔒 Locked in Solitary Confinement for 1 month — tap Serve Time (-5 months) to return to general block!',
+      msg: '🔒 Locked in Solitary Confinement for 1 month — tap Serve Time (-6 months) to return to general block!',
       tone: 'bad',
     };
   }
@@ -13901,9 +15215,12 @@ export function isCloseFamilyRelation(person: SocialPerson): boolean {
   ) {
     return true;
   }
-  return /^(mom|dad|mother|father|parent|brother|sister|sibling|son|daughter|child|cousin|uncle|aunt|grandma|grandpa|niece|nephew|guardian)$/i.test(
-    person.relation.trim()
-  );
+  const kind = normalizeRelationshipKind(person.relation);
+  const familyKinds = new Set([
+    'mother', 'father', 'guardian', 'sibling', 'half_sibling', 'step_sibling',
+    'grandparent', 'child', 'grandchild', 'cousin', 'aunt', 'uncle', 'niece', 'nephew', 'in_law',
+  ]);
+  return familyKinds.has(kind);
 }
 
 function recordRelationshipMemory(person: SocialPerson, playerAge: number, note: string): void {
@@ -13921,15 +15238,28 @@ export function performRelationshipAction(
   const contacts = ensureContacts(next);
   const person = contacts.find((c) => c.id === personId);
   if (!person) return { state: prev, ok: false, msg: 'Person not found.', tone: 'bad' };
+  if (person.alive === false) {
+    return { state: prev, ok: false, msg: `${person.name} has passed away.`, tone: 'normal' };
+  }
   const targetAge = getContactAge(person, next.age);
   const isRomanticAction = action === 'date' || action === 'propose' || action === 'marry' || action === 'spend_night';
-  if (isRomanticAction && (isCloseFamilyRelation(person) || next.age < 18 || targetAge < 18)) {
-    return {
-      state: prev,
-      ok: false,
-      msg: 'Blocked: Romantic and marriage actions are strictly restricted to consenting adults outside immediate or extended family.',
-      tone: 'bad',
-    };
+  if (isRomanticAction) {
+    const eligibility = checkRelationshipActionEligibility({
+      playerAge: next.age,
+      targetAge,
+      relationshipKind: normalizeRelationshipKind(person.relation),
+      action: action === 'spend_night' ? 'intimate' : action,
+      isBloodOrLegalRelative: isCloseFamilyRelation(person),
+      consenting: true,
+    });
+    if (!eligibility.allowed) {
+      return {
+        state: prev,
+        ok: false,
+        msg: eligibility.reason ?? 'Blocked: Romantic and marriage actions are strictly restricted to consenting adults outside immediate or extended family.',
+        tone: 'bad',
+      };
+    }
   }
   if (isRomanticAction && !canDatePerson(next.gender, person.gender)) {
     return {
@@ -14162,6 +15492,10 @@ export function buyStockShares(
   qty: number
 ): { state: SimState; ok: boolean; msg: string; tone: LogItem['tone'] } {
   if (!prev.alive) return { state: prev, ok: false, msg: 'Start a new life first.', tone: 'bad' };
+  const invGate = checkFeatureGate(prev, { unlockAge: 18, field: 'Finance' });
+  if (invGate.state !== 'qualified' && invGate.state !== 'active') {
+    return { state: prev, ok: false, msg: invGate.reasonText, tone: 'bad' };
+  }
   const def = SA_STOCKS.find((s) => s.id === stockId);
   if (!def || qty <= 0) return { state: prev, ok: false, msg: 'Invalid stock.', tone: 'bad' };
   const prices = { ...createDefaultStockPrices(), ...(prev.stockPrices ?? {}) };
@@ -14329,6 +15663,16 @@ export function performBitlifePersonAction(
       badges: [],
     };
   }
+  if (person.alive === false) {
+    return {
+      state: prev,
+      ok: false,
+      title: 'Unavailable',
+      msg: `${person.name} has passed away.`,
+      tone: 'normal',
+      badges: [],
+    };
+  }
 
   const agePrefix = formatAgeLabel(next.age, next.months);
   const first = person.name.replace(/^(Mr\.|Mrs\.|Ms\.)\s+/i, '').split(' ')[0];
@@ -14343,12 +15687,20 @@ export function performBitlifePersonAction(
   // Hard constitutional & safety guard: NEVER allow intimate/romance actions with close/extended family, minors, or same gender
   if (action === 'make_love' || action === 'ask_out') {
     const targetAge = getContactAge(person, next.age);
-    if (isCloseFamilyRelation(person) || next.age < 18 || targetAge < 18) {
+    const eligibility = checkRelationshipActionEligibility({
+      playerAge: next.age,
+      targetAge,
+      relationshipKind: normalizeRelationshipKind(person.relation),
+      action: action === 'make_love' ? 'intimate' : 'date',
+      isBloodOrLegalRelative: isCloseFamilyRelation(person),
+      consenting: true,
+    });
+    if (!eligibility.allowed) {
       return {
         state: prev,
         ok: false,
         title: 'Action Blocked',
-        msg: 'Romance & intimacy are restricted to consenting adults outside immediate or extended family.',
+        msg: eligibility.reason ?? 'Romance & intimacy are restricted to consenting adults outside immediate or extended family.',
         tone: 'bad',
         badges: ['Blocked'],
       };
@@ -14829,78 +16181,84 @@ export function enrollInBitlifeEducation(
   const school = BITLIFE_EDUCATION_SCHOOLS.find((s) => s.id === schoolId);
   if (!school) return { state: prev, ok: false, msg: 'School not found.' };
 
+  if (prev.isStudying && prev.enrolledSchoolId === schoolId) {
+    return {
+      state: prev,
+      ok: false,
+      msg: `You are already in Year ${prev.enrolledYear ?? 1} of ${prev.enrolledTotalYears ?? school.years} in ${prev.enrolledSchool ?? school.title}.`,
+    };
+  }
   if (schoolId === 'community_college' && prev.completedCommunityCollege) {
     return { state: prev, ok: false, msg: 'You already finished Community College!' };
-  }
-  if (schoolId === 'university' && prev.universityDegree) {
-    return { state: prev, ok: false, msg: `You already earned a University degree (${prev.universityDegree})!` };
   }
   if (school.requiresUniversity && !prev.universityDegree) {
     return { state: prev, ok: false, msg: 'You need a University degree first!' };
   }
+  if (school.requiresUniversity && prev.universityDegree) {
+    const degLow = prev.universityDegree.toLowerCase();
+    const isHealthOrBio = /mbchb|med|nurs|pharm|dent|bio|chem|phys|sci|agri|vet|health|psych/.test(degLow);
+    const isLawOrHum = /law|llb|pol|pub|gov|hist|eng|soc|media|psych|edu|bcom|acc|fin|econ/.test(degLow);
+    const isBizTrack = /bcom|bba|acc|fin|econ|market|bus|eng|comp|it|math|data|actuar|law|llb|phys/.test(degLow);
+    if (
+      (schoolId === 'medical_school' ||
+        schoolId === 'dental_school' ||
+        schoolId === 'nursing_school' ||
+        schoolId === 'pharmacy_school' ||
+        schoolId === 'veterinary_school') &&
+      !isHealthOrBio
+    ) {
+      return {
+        state: prev,
+        ok: false,
+        msg: `${school.title} requires a relevant Science, Biology, or Health degree (your degree: ${prev.universityDegree}).`,
+      };
+    }
+    if (schoolId === 'law_school' && !isLawOrHum) {
+      return {
+        state: prev,
+        ok: false,
+        msg: `Law School requires a compatible Law, Humanities, or Commerce degree (your degree: ${prev.universityDegree}).`,
+      };
+    }
+    if (schoolId === 'business_school' && !isBizTrack) {
+      return {
+        state: prev,
+        ok: false,
+        msg: `Business School requires a compatible Commerce, STEM, or Law degree (your degree: ${prev.universityDegree}).`,
+      };
+    }
+  }
   if (school.requiresUniversity && (prev.completedHigherEd ?? []).includes(schoolId)) {
-    return { state: prev, ok: false, msg: `You already enrolled in ${school.title}!` };
+    return { state: prev, ok: false, msg: `You already completed ${school.title}!` };
   }
 
   const next: SimState = structuredClone(prev);
-  next.money -= school.cost;
-  next.stats.smarts = clampStat(next.stats.smarts + 10);
-  next.stats.happiness = clampStat(next.stats.happiness - 5);
+  const annualCost = school.cost;
+  const yearsTotal = Math.max(1, school.years);
+
+  // Deduct ONLY 1 year tuition on enrolment (real multi-year study!)
+  next.money -= annualCost;
+  next.stats.smarts = clampStat(next.stats.smarts + 4);
+
+  // Do NOT mark Completed yet — player studies Year 1 of N
+  next.isStudying = true;
+  next.enrolledSchool = school.title;
+  next.enrolledSchoolId = schoolId;
+  next.enrolledMajor = schoolId === 'university' ? major || 'Business' : null;
+  next.enrolledYear = 1;
+  next.enrolledTotalYears = yearsTotal;
+  next.yearsRemaining = yearsTotal;
+  next.enrolledAnnualCost = annualCost;
+  next.enrolledGrades = 50;
+  next.enrolledStress = 20;
+  next.universityPaymentMethod = 'self';
+  next.droppedOutHigherEd = (next.droppedOutHigherEd ?? []).filter((id) => id !== schoolId);
 
   const agePrefix = formatAgeLabel(next.age, next.months);
-  let logText = `${agePrefix}: I enrolled in ${school.title}.`;
-
-  if (schoolId === 'community_college') {
-    next.completedCommunityCollege = true;
-    if (next.matricTier === 'NONE' || next.matricTier === 'FAILED') {
-      next.matricTier = 'DIPLOMA';
-    }
-  } else if (schoolId === 'university') {
-    const chosenMajor = major || 'Business';
-    next.universityDegree = chosenMajor;
-    next.matricTier = 'BACHELOR';
-    const done = new Set(next.completedCourses ?? []);
-    const doneQuals = new Set(next.completedQualifications ?? []);
-    if (chosenMajor === 'Business') {
-      done.add('course_commerce_ca');
-      doneQuals.add('bsc_bcom_accounting');
-    }
-    if (chosenMajor === 'Computer Science') {
-      done.add('course_it_bootcamp');
-      doneQuals.add('bsc_comp_sci');
-    }
-    if (chosenMajor === 'Law') {
-      done.add('course_law_llb');
-      doneQuals.add('bach_llb_law');
-    }
-    if (chosenMajor === 'Medicine') {
-      doneQuals.add('bach_mbchb_medicine');
-    }
-    if (chosenMajor === 'Biology') {
-      doneQuals.add('hc_auxiliary_nursing');
-    }
-    if (chosenMajor === 'Nursing') {
-      done.add('course_nursing');
-      doneQuals.add('bach_bnurs');
-    }
-    next.completedCourses = Array.from(done);
-    next.completedQualifications = Array.from(doneQuals);
-    logText = `${agePrefix} - I enrolled in University (${chosenMajor}).`;
-  } else {
-    const edSet = new Set(next.completedHigherEd ?? []);
-    edSet.add(schoolId);
-    next.completedHigherEd = Array.from(edSet);
-    if (school.unlockCourseId) {
-      const done = new Set(next.completedCourses ?? []);
-      done.add(school.unlockCourseId);
-      next.completedCourses = Array.from(done);
-    }
-    if (school.unlockQualId) {
-      const doneQuals = new Set(next.completedQualifications ?? []);
-      doneQuals.add(school.unlockQualId);
-      next.completedQualifications = Array.from(doneQuals);
-    }
-  }
+  const logText =
+    schoolId === 'university'
+      ? `${agePrefix}: Enrolled in University (${major || 'Business'}) - Year 1 of ${yearsTotal} (-${formatRand(annualCost)}/year).`
+      : `${agePrefix}: Enrolled in ${school.title} - Year 1 of ${yearsTotal} (-${formatRand(annualCost)}/year).`;
 
   next.logs.push({
     id: `log_ed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -14909,19 +16267,15 @@ export function enrollInBitlifeEducation(
     text: logText,
     tone: 'milestone',
     effects: [
-      { label: `Money -${formatRand(school.cost)}`, positive: false },
-      { label: 'Smarts +10', positive: true },
-      { label: 'Happiness -5', positive: false },
+      { label: `Year 1 Tuition -${formatRand(annualCost)}`, positive: false },
+      { label: 'Smarts +4', positive: true },
     ],
   });
 
   syncDynamicClass(next);
   syncAchievements(next);
 
-  const msg =
-    schoolId === 'university'
-      ? `I enrolled in University (${major || 'Business'})! Smarts +10, Happiness -5, Tuition -${formatRand(school.cost)}.`
-      : `I enrolled in ${school.title}! Smarts +10, Happiness -5, Tuition -${formatRand(school.cost)}.`;
+  const msg = `Enrolled in ${school.title} - Year 1 of ${yearsTotal} (${formatRand(annualCost)}/year)`;
 
   return { state: next, ok: true, msg };
 }
@@ -16777,7 +18131,7 @@ export function performOfficeAction(
         ok: true,
         headline: 'Routine Office Visit',
         detail: `${npc.npcName} pointed at the clock: "We just discussed that this term!" (+1% Perf)`,
-        npcReply: '"Back to your desk cleanly until next +5 MONTHS!"',
+        npcReply: '"Back to your desk cleanly until next +6 MONTHS!"',
         tone: 'normal',
         badges: ['+1% Perf'],
         newMood: npc.mood,
@@ -16785,7 +18139,13 @@ export function performOfficeAction(
     }
 
     if (actionId === 'ask_raise') {
-      if (npc.mood === 'Happy' || ((next.workPerformance ?? 65) >= 75 && npc.mood !== 'Angry')) {
+      if (next.job.sector === 'Music' && next.job.monthlySalary === 0) {
+        ok = false;
+        headline = 'Independent Artist';
+        detail = 'Independent musicians, DJs & producers earn via bookings, streams & releases — not fixed salary raises.';
+        npcReply = '"Book more shows or drop a hit single to grow your income!"';
+        tone = 'normal';
+      } else if (npc.mood === 'Happy' || ((next.workPerformance ?? 65) >= 75 && npc.mood !== 'Angry')) {
         const raiseAmt = 500;
         next.job.monthlySalary += raiseAmt;
         next.bossMood = 'Happy';
@@ -16810,7 +18170,13 @@ export function performOfficeAction(
         badges.push('Happiness -20', 'Mood: Angry');
       }
     } else if (actionId === 'ask_promotion') {
-      if ((next.workPerformance ?? 65) >= 72 && npc.mood !== 'Angry') {
+      if (next.job.sector === 'Music' && next.job.monthlySalary === 0) {
+        ok = false;
+        headline = 'Independent Artist';
+        detail = 'Independent artists grow through fame, releases & bookings rather than corporate promotions.';
+        npcReply = '"Grow your fanbase and headline bigger festivals!"';
+        tone = 'normal';
+      } else if ((next.workPerformance ?? 65) >= 72 && npc.mood !== 'Angry') {
         const promoPay = Math.max(1200, Math.round(next.job.monthlySalary * 0.2));
         next.job.monthlySalary += promoPay;
         next.job.promotions += 1;
@@ -18811,4 +20177,29 @@ export type {
   BusinessDramaChoiceDef,
   PendingBusinessDramaEvent,
 } from './businessDrama';
+export {
+  acceptAppliedCourse,
+  applyForCourse,
+  applyForQualifiedJob,
+  declineAppliedCourse,
+  enrolFromQualificationsList,
+  findGrade12Course,
+  GRADE12_QUALIFICATIONS_100,
+  graduateGrade12,
+  hasPlayerFinishedGrade12,
+  hasRequiredQualificationForJob,
+  isPlayerInGrade12,
+  MAX_GRADE12_APPLICATIONS,
+  openApplicationsPopup,
+  QUALIFIED_JOBS_CATALOG,
+  showQualificationsList,
+} from './grade12EducationSystem';
+export type {
+  Grade12ApplicationRecord,
+  Grade12ApplicationStatus,
+  Grade12QualCategory,
+  Grade12QualificationItem,
+  QualifiedJobDef,
+} from './grade12EducationSystem';
+
 

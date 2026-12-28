@@ -108,6 +108,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
   const [countrySearch, setCountrySearch] = useState('');
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [tripDays, setTripDays] = useState(5);
+  const [countryLimit, setCountryLimit] = useState(50);
 
   // Mini-Games state
   const [mgCat, setMgCat] = useState<'ALL' | MiniGameCategory>('ALL');
@@ -180,29 +181,29 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={titles[kind]}
-      className="fixed inset-0 z-[70] flex flex-col bg-[#0B0D12] text-white overflow-hidden"
+      className="fixed inset-0 z-[70] flex flex-col bg-[#0F1115] text-white overflow-hidden"
     >
-      <div className="w-full max-w-3xl mx-auto h-full bg-[#12141B] sm:border-x sm:border-white/15 flex flex-col overflow-hidden text-white">
-        <header className="px-3.5 pt-3.5 pb-3 border-b border-white/15 bg-[#161923] shrink-0 flex items-center justify-between gap-2">
+      <div className="relative w-full max-w-3xl mx-auto h-full max-h-[100dvh] bg-[#0F1115] sm:border-x sm:border-[#2A2E38] flex flex-col overflow-hidden text-white">
+        <header className="sticky top-0 z-20 px-4 py-3.5 border-b border-[#2A2E38] bg-[#0F1115] shrink-0 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[38px] px-3 rounded-full bg-[#0B2B53] hover:bg-[#103B70] text-white text-xs font-extrabold shrink-0"
+            className="min-h-[40px] px-3.5 rounded-full bg-[#1A1D24] hover:bg-[#242833] border border-[#2A2E38] text-white text-[13px] font-bold shrink-0"
           >
-            ← Life
+            ← Back
           </button>
           <div className="min-w-0 text-center flex-1">
-            <h2 className="text-[14.5px] sm:text-[16px] font-extrabold tracking-tight truncate">
+            <h2 className="text-[18px] sm:text-[20px] font-bold tracking-tight leading-[1.25] whitespace-normal break-words">
               {titles[kind]}
             </h2>
-            <p className="text-[11px] text-white/65 tabular-nums truncate">
+            <p className="text-[13px] text-[#9AA3B2] tabular-nums leading-[1.35] mt-0.5 whitespace-normal break-words">
               Age {sim.age} · Wallet:{' '}
-              <span className="text-[#4ADE80] font-mono font-bold">{formatRand(sim.money)}</span>
+              <span className="text-[#22C55E] font-semibold">{formatRand(sim.money)}</span>
               {kind === 'business' && activeCompany && (
                 <>
                   {' '}
                   · Treasury:{' '}
-                  <span className="text-sky-300 font-mono font-bold">
+                  <span className="text-[#3B82F6] font-semibold">
                     {formatRand(activeCompany.treasuryBalanceZar)}
                   </span>
                 </>
@@ -213,7 +214,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-9 h-9 rounded-full bg-white/10 border border-white/20 text-white/80 hover:text-white flex items-center justify-center shrink-0"
+            className="w-11 h-11 rounded-full bg-[#1A1D24] hover:bg-[#242833] border border-[#2A2E38] text-white flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -221,58 +222,137 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
 
         {feedback && (
           <div
-            className={`mx-4 mt-3 rounded-xl px-3.5 py-2 text-xs font-semibold border ${
+            className={`mx-4 mt-3 shrink-0 rounded-[14px] px-4 py-2.5 text-[13px] font-semibold border leading-[1.4] whitespace-normal break-words ${
               feedback.ok
-                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                : 'bg-red-500/15 border-red-400/40 text-red-200'
+                ? 'bg-[#1A1D24] border-[#22C55E]/50 text-[#86EFAC]'
+                : 'bg-[#1A1D24] border-[#EF4444]/50 text-[#FCA5A5]'
             }`}
           >
             {feedback.text}
           </div>
         )}
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 journal-scroll">
+        {kind === 'travel' && (
+          <div className="shrink-0 relative z-20 px-4 pt-3 pb-3 bg-[#0F1115] border-b border-[#2A2E38] space-y-2.5">
+            <div className="grid grid-cols-3 gap-1.5 bg-[#1A1D24] p-1 rounded-full border border-[#2A2E38]">
+              {(
+                [
+                  ['destinations', `Destinations (${WORLD_COUNTRIES.length})`],
+                  ['home_affairs', 'Home Affairs'],
+                  ['history', `Stamps (${trv?.visitedCountryCodes.length ?? 1})`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setTravelTab(id);
+                    setCountryLimit(50);
+                  }}
+                  className={`min-h-[38px] px-2 rounded-full text-[11px] sm:text-[12px] font-bold truncate transition-colors ${
+                    travelTab === id
+                      ? 'bg-white text-black'
+                      : 'bg-transparent text-[#9AA3B2] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {travelTab === 'destinations' && (
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#9AA3B2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={countrySearch}
+                    onChange={(e) => {
+                      setCountrySearch(e.target.value);
+                      setCountryLimit(50);
+                    }}
+                    placeholder={`Search ${WORLD_COUNTRIES.length} countries...`}
+                    className="w-full min-h-[42px] rounded-[12px] bg-[#1A1D24] border border-[#2A2E38] pl-9 pr-3 py-2 text-[13px] text-white placeholder:text-[#9AA3B2]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={regionFilter}
+                    onChange={(e) => {
+                      setRegionFilter(e.target.value);
+                      setCountryLimit(50);
+                    }}
+                    className="min-h-[40px] rounded-[12px] bg-[#1A1D24] border border-[#2A2E38] px-2.5 py-2 text-[13px] text-white"
+                  >
+                    <option value="ALL">All Regions</option>
+                    <option value="Africa">Africa</option>
+                    <option value="Europe">Europe</option>
+                    <option value="Asia">Asia</option>
+                    <option value="North America">North America</option>
+                    <option value="South America">South America</option>
+                    <option value="Oceania">Oceania</option>
+                  </select>
+                  <select
+                    value={tripDays}
+                    onChange={(e) => setTripDays(Number(e.target.value))}
+                    className="min-h-[40px] rounded-[12px] bg-[#1A1D24] border border-[#2A2E38] px-2.5 py-2 text-[13px] text-white"
+                  >
+                    <option value={3}>3 Days</option>
+                    <option value={5}>5 Days</option>
+                    <option value={7}>7 Days</option>
+                    <option value={14}>14 Days</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mz-modal-scroll">
           {/* ==================== 1. MUSIC STUDIO & TOURS ==================== */}
           {kind === 'music' && (
             <>
-              <div className="rounded-2xl border border-fuchsia-400/35 bg-fuchsia-500/10 p-3.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-extrabold uppercase tracking-wider text-fuchsia-300">
-                      Independent / Recording Artist Economy
-                    </div>
-                    <div className="text-sm font-bold text-white">
-                      R0 Fixed Monthly Salary — Earnings via Live Gigs &amp; Streaming Royalties
-                    </div>
-                  </div>
-                  <span className="rounded-lg bg-black/40 border border-white/15 px-2.5 py-1 text-xs font-bold tabular-nums">
-                    Music Fame: {sim.musicFame ?? 0}%
-                  </span>
+              {/* Artist Economy Purple Card */}
+              <div className="mz-card border-[#A855F7]/50">
+                <div className="text-[12px] font-bold uppercase tracking-wider text-[#A855F7] leading-[1.4]">
+                  Artist Economy
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-xs pt-1 tabular-nums">
-                  <div className="rounded-xl bg-black/35 p-2">
-                    <div className="text-[10px] text-white/55">Total Streams</div>
-                    <div className="font-bold text-cyan-300">
+                <div className="text-[15px] font-semibold text-white mt-1 leading-[1.4] whitespace-normal break-words">
+                  R0 Fixed Monthly Salary — Earnings via Live Gigs &amp; Streaming Royalties
+                </div>
+                <div className="mt-3 text-[13px] font-semibold text-[#C084FC] tabular-nums">
+                  Music Fame: {sim.musicFame ?? 0}%
+                </div>
+                <div className="grid grid-cols-3 gap-3 mt-3 tabular-nums">
+                  <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
+                    <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Total Streams</div>
+                    <div className="text-[14px] font-bold text-white mt-1 break-words">
                       {(mus?.totalStreams ?? 0).toLocaleString('en-ZA')}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-black/35 p-2">
-                    <div className="text-[10px] text-white/55">Gigs Played</div>
-                    <div className="font-bold">{mus?.gigsPlayed ?? 0}</div>
+                  <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
+                    <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Gigs Played</div>
+                    <div className="text-[14px] font-bold text-white mt-1">
+                      {mus?.gigsPlayed ?? 0}
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-black/35 p-2">
-                    <div className="text-[10px] text-white/55">Master Ownership</div>
-                    <div className="font-bold text-emerald-300">{mus?.masterOwnershipPct ?? 100}%</div>
+                  <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
+                    <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Ownership</div>
+                    <div className="text-[14px] font-bold text-[#22C55E] mt-1">
+                      {mus?.masterOwnershipPct ?? 100}%
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Book Gig & Perform */}
-              <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold">🎤 Perform Live Gig / Tour Date</h3>
-                    <p className="text-[11px] text-white/65">
+              {/* Perform Live Gig Section — 2-column grid gap 10px */}
+              <div className="mz-card">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-[16px] font-bold text-white leading-[1.35] whitespace-normal break-words">
+                      🎤 Perform Live Gig / Tour Date
+                    </h3>
+                    <p className="text-[13px] text-[#9AA3B2] mt-1 leading-[1.4] whitespace-normal break-words">
                       Booking fee scales from R0–R150 Open Mic to R50,000–R250,000 Major Festivals by Fame.
                     </p>
                   </div>
@@ -283,26 +363,31 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                       const res = performMusicGigAction(sim);
                       notify(res.state, res.msg, res.ok);
                     }}
-                    className="px-4 py-2 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-black text-xs font-black shrink-0 disabled:opacity-40"
+                    className="shrink-0 min-h-[44px] px-5 rounded-full bg-[#A855F7] hover:bg-[#9333EA] text-white text-[13px] font-bold disabled:bg-[#2A2E38] disabled:text-[#9AA3B2]"
                   >
                     Play Live Gig
                   </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10.5px]">
+                <div className="grid grid-cols-2 gap-[10px] mt-4">
                   {MUSIC_BOOKING_TIERS.map((tier) => {
                     const activeTier = (sim.musicFame ?? 0) >= tier.minFame;
                     return (
                       <div
                         key={tier.id}
-                        className={`rounded-xl border px-2.5 py-1.5 ${
+                        className={`rounded-[14px] border p-3 min-w-0 ${
                           activeTier
-                            ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
-                            : 'border-white/10 bg-black/25 text-white/50'
+                            ? 'border-[#A855F7]/60 bg-[#0F1115] text-white'
+                            : 'border-[#2A2E38] bg-[#0F1115] text-[#9AA3B2]'
                         }`}
                       >
-                        <div className="font-bold truncate">{tier.name}</div>
-                        <div className="tabular-nums">
-                          {formatRand(tier.minFee)}–{formatRand(tier.maxFee)} · {tier.minFame}+ Fame
+                        <div className="text-[13px] font-semibold leading-[1.35] whitespace-normal break-words">
+                          {tier.name}
+                        </div>
+                        <div className="text-[12px] text-[#22C55E] tabular-nums mt-1 leading-[1.35] whitespace-normal break-words">
+                          {formatRand(tier.minFee)}–{formatRand(tier.maxFee)}
+                        </div>
+                        <div className="text-[11px] text-[#9AA3B2] mt-0.5 tabular-nums">
+                          {tier.minFame}+ Fame
                         </div>
                       </div>
                     );
@@ -311,20 +396,22 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
               </div>
 
               {/* Release Single / EP / Album */}
-              <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-3.5 space-y-3">
-                <h3 className="text-sm font-bold">💿 Record &amp; Release Project</h3>
+              <div className="mz-card space-y-3">
+                <h3 className="text-[16px] font-bold text-white leading-[1.35]">
+                  💿 Record &amp; Release Project
+                </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
                     value={releaseTitle}
                     onChange={(e) => setReleaseTitle(e.target.value)}
                     placeholder="Track or Album Title"
-                    className="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-xs text-white"
+                    className="min-h-[44px] rounded-[12px] bg-[#0F1115] border border-[#2A2E38] px-3 py-2 text-[13px] text-white"
                   />
                   <select
                     value={releaseKind}
                     onChange={(e) => setReleaseKind(e.target.value as 'single' | 'ep' | 'album')}
-                    className="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-xs text-white"
+                    className="min-h-[44px] rounded-[12px] bg-[#0F1115] border border-[#2A2E38] px-3 py-2 text-[13px] text-white"
                   >
                     <option value="single">Single</option>
                     <option value="ep">EP (Extended Play)</option>
@@ -333,7 +420,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                   <select
                     value={releaseGenre}
                     onChange={(e) => setReleaseGenre(e.target.value as MusicGenre)}
-                    className="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-xs text-white"
+                    className="min-h-[44px] rounded-[12px] bg-[#0F1115] border border-[#2A2E38] px-3 py-2 text-[13px] text-white"
                   >
                     {MUSIC_GENRES.map((g) => (
                       <option key={g} value={g}>
@@ -342,9 +429,9 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <label className="space-y-1">
-                    <span className="text-white/65">Studio Production: {formatRand(studioBudget)}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
+                  <label className="block space-y-1">
+                    <span className="text-[#9AA3B2]">Studio Production: {formatRand(studioBudget)}</span>
                     <input
                       type="range"
                       min={0}
@@ -352,11 +439,11 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                       step={500}
                       value={studioBudget}
                       onChange={(e) => setStudioBudget(Number(e.target.value))}
-                      className="w-full"
+                      className="w-full accent-[#A855F7]"
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-white/65">Promo &amp; PR Budget: {formatRand(marketingBudget)}</span>
+                  <label className="block space-y-1">
+                    <span className="text-[#9AA3B2]">Promo &amp; PR Budget: {formatRand(marketingBudget)}</span>
                     <input
                       type="range"
                       min={0}
@@ -364,7 +451,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                       step={500}
                       value={marketingBudget}
                       onChange={(e) => setMarketingBudget(Number(e.target.value))}
-                      className="w-full"
+                      className="w-full accent-[#A855F7]"
                     />
                   </label>
                 </div>
@@ -381,7 +468,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                     });
                     notify(res.state, res.msg, res.ok);
                   }}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:brightness-110 text-xs font-extrabold disabled:opacity-40"
+                  className="w-full min-h-[44px] rounded-full bg-[#A855F7] hover:bg-[#9333EA] text-white text-[14px] font-bold disabled:bg-[#2A2E38] disabled:text-[#9AA3B2]"
                 >
                   Release {releaseKind.toUpperCase()} ({formatRand(studioBudget + marketingBudget)} Total)
                 </button>
@@ -788,30 +875,9 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
           {/* ==================== 3. INTERNATIONAL TRAVEL & HOME AFFAIRS ==================== */}
           {kind === 'travel' && (
             <>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 journal-scroll">
-                {(
-                  [
-                    ['destinations', `All Destinations (${WORLD_COUNTRIES.length})`],
-                    ['home_affairs', 'SA Home Affairs (ID & Passport)'],
-                    ['history', `Passport Stamps (${trv?.visitedCountryCodes.length ?? 1})`],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setTravelTab(id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 ${
-                      travelTab === id ? 'bg-white text-black' : 'border border-white/15 text-white/75'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
               {travelTab === 'home_affairs' && (
-                <div className="space-y-2.5">
-                  <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 p-3 text-xs text-sky-100">
+                <div>
+                  <div className="mz-card border-[#3B82F6]/45 text-[13px] text-[#BFDBFE] leading-[1.4]">
                     🛂 <strong>Department of Home Affairs (RSA)</strong> issues Smart IDs, Birth/Marriage Certificates, and 10-year SA Passports. Foreign entry visas are strictly handled by each destination country&apos;s Embassy/Consulate.
                   </div>
                   {(
@@ -822,13 +888,14 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                       ['marriage_cert', '💍 Unabridged Marriage Certificate', trv?.hasMarriageCertificate ? 'On file ✓ (R75 copy)' : 'R75 · Married players only'],
                     ] as [HomeAffairsServiceId, string, string][]
                   ).map(([svc, title, sub]) => (
-                    <div
-                      key={svc}
-                      className="rounded-xl border border-white/15 bg-white/[0.04] p-3 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="text-xs font-bold">{title}</div>
-                        <div className="text-[11px] text-white/60">{sub}</div>
+                    <div key={svc} className="mz-row">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[15px] font-semibold text-white leading-[1.4] whitespace-normal break-words">
+                          {title}
+                        </div>
+                        <div className="text-[13px] text-[#9AA3B2] mt-0.5 leading-[1.4] whitespace-normal break-words">
+                          {sub}
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -836,9 +903,9 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                           const res = doHomeAffairsAction(sim, svc);
                           notify(res.state, res.msg, res.ok);
                         }}
-                        className="px-3 py-1.5 rounded-full bg-white text-black text-xs font-bold shrink-0"
+                        className="shrink-0 min-w-[76px] h-[40px] px-4 rounded-full bg-[#3B82F6] hover:bg-[#2563EB] text-white text-[13px] font-bold"
                       >
-                        Queue at DHA
+                        Queue
                       </button>
                     </div>
                   ))}
@@ -846,95 +913,72 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
               )}
 
               {travelTab === 'destinations' && (
-                <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-3.5 h-3.5 text-white/45 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={countrySearch}
-                        onChange={(e) => setCountrySearch(e.target.value)}
-                        placeholder={`Search ${WORLD_COUNTRIES.length} countries, capitals, currencies...`}
-                        className="w-full rounded-xl bg-white/[0.06] border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white"
-                      />
-                    </div>
-                    <select
-                      value={regionFilter}
-                      onChange={(e) => setRegionFilter(e.target.value)}
-                      className="rounded-xl bg-black/50 border border-white/20 px-2.5 py-1.5 text-xs text-white"
-                    >
-                      <option value="ALL">All Regions</option>
-                      <option value="Africa">Africa</option>
-                      <option value="Europe">Europe</option>
-                      <option value="Asia">Asia</option>
-                      <option value="North America">North America</option>
-                      <option value="South America">South America</option>
-                      <option value="Oceania">Oceania</option>
-                    </select>
-                    <select
-                      value={tripDays}
-                      onChange={(e) => setTripDays(Number(e.target.value))}
-                      className="rounded-xl bg-black/50 border border-white/20 px-2.5 py-1.5 text-xs text-white"
-                    >
-                      <option value={3}>3 Days</option>
-                      <option value={5}>5 Days</option>
-                      <option value={7}>7 Days</option>
-                      <option value={14}>14 Days</option>
-                    </select>
-                  </div>
-
-                  <div className="divide-y divide-white/10">
-                    {filteredCountries.slice(0, 60).map((c) => {
-                      const visaHeld = trv?.approvedVisas[c.code];
-                      const needsEmbassy =
-                        (c.visaForSA === 'embassy_visa' || c.visaForSA === 'evisa') &&
-                        (!visaHeld || visaHeld.validUntilAge < sim.age);
-                      const tripCost = c.flightReturnZar + c.dailyCostZar * tripDays + (c.visaForSA === 'visa_on_arrival' ? c.visaFeeZar : 0);
-                      return (
-                        <div key={c.code} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
-                            <div className="font-bold truncate">
-                              {c.flag} {c.name} <span className="text-white/50">({c.region} · {c.capital})</span>
-                            </div>
-                            <div className="text-[11px] text-white/60 tabular-nums">
-                              FX: 1 {c.currencyCode} = R{c.zarPerUnit} · Total {tripDays}d: {formatRand(tripCost)} ·{' '}
-                              {c.visaForSA === 'visa_free'
-                                ? 'Visa-Free'
-                                : c.visaForSA === 'visa_on_arrival'
-                                ? `VoA (${formatRand(c.visaFeeZar)})`
-                                : needsEmbassy
-                                ? `Embassy/eVisa (${formatRand(c.visaFeeZar)})`
-                                : 'Visa Approved ✓'}
-                            </div>
+                <div className="mz-list">
+                  {filteredCountries.slice(0, countryLimit).map((c) => {
+                    const visaHeld = trv?.approvedVisas[c.code];
+                    const needsEmbassy =
+                      (c.visaForSA === 'embassy_visa' || c.visaForSA === 'evisa') &&
+                      (!visaHeld || visaHeld.validUntilAge < sim.age);
+                    const tripCost =
+                      c.flightReturnZar +
+                      c.dailyCostZar * tripDays +
+                      (c.visaForSA === 'visa_on_arrival' ? c.visaFeeZar : 0);
+                    return (
+                      <div key={c.code} className="mz-row list-item">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[15px] font-semibold text-white leading-[1.35] whitespace-normal break-words">
+                            {c.flag} {c.name}
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {needsEmbassy && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = applyVisaAction(sim, c.code);
-                                  notify(res.state, res.msg, res.ok);
-                                }}
-                                className="px-2.5 py-1.5 rounded-full bg-amber-400 text-black font-bold text-[11px]"
-                              >
-                                Apply Visa
-                              </button>
-                            )}
+                          <div className="text-[13px] text-[#9AA3B2] mt-0.5 tabular-nums leading-[1.4] whitespace-normal break-words">
+                            FX: 1 {c.currencyCode} = R{c.zarPerUnit} · Total {tripDays}d:{' '}
+                            <span className="text-[#22C55E] font-semibold">{formatRand(tripCost)}</span>
+                          </div>
+                          <div className="text-[12px] text-[#9AA3B2] mt-0.5 leading-[1.35] whitespace-normal break-words">
+                            {c.visaForSA === 'visa_free'
+                              ? 'Visa-Free'
+                              : c.visaForSA === 'visa_on_arrival'
+                              ? `Visa on Arrival (${formatRand(c.visaFeeZar)})`
+                              : needsEmbassy
+                              ? `Embassy/eVisa (${formatRand(c.visaFeeZar)})`
+                              : 'Visa Approved ✓'}
+                          </div>
+                        </div>
+                        <div className="shrink-0 flex flex-col gap-1.5 items-end">
+                          {needsEmbassy && (
                             <button
                               type="button"
                               onClick={() => {
-                                const res = travelAbroadAction(sim, c.code, tripDays);
+                                const res = applyVisaAction(sim, c.code);
                                 notify(res.state, res.msg, res.ok);
                               }}
-                              className="px-3 py-1.5 rounded-full bg-white text-black font-bold text-[11px]"
+                              className="min-w-[84px] h-[38px] px-3 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-black font-bold text-[12px]"
                             >
-                              Fly
+                              Apply Visa
                             </button>
-                          </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = travelAbroadAction(sim, c.code, tripDays);
+                              notify(res.state, res.msg, res.ok);
+                            }}
+                            className="min-w-[76px] h-[40px] px-4 rounded-full bg-[#3B82F6] hover:bg-[#2563EB] text-white font-bold text-[13px]"
+                          >
+                            Fly
+                          </button>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
+                  {filteredCountries.length > countryLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setCountryLimit((prev) => prev + 50)}
+                      className="list-item w-full min-h-[48px] rounded-[14px] bg-[#1A1D24] border border-[#2A2E38] hover:bg-[#21252F] text-[14px] font-bold text-[#3B82F6] flex items-center justify-center"
+                    >
+                      Load More ({filteredCountries.length - countryLimit} remaining)
+                    </button>
+                  )}
                 </div>
               )}
 

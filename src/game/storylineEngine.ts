@@ -16,6 +16,11 @@ import {
 } from './storylinesTypes';
 import type { ActionCounters } from './lifePathsData';
 import { formatAgeLabel } from './simEvents';
+import {
+  checkEventEligibility,
+  getStorylineEligibilityTags,
+  type EligibilitySimLike,
+} from './eventEligibility';
 
 export const ALL_200_STORYLINES: StorylineDef[] = [
   ...STORYLINES_CATALOG_PART_1,
@@ -255,6 +260,24 @@ export function isStorylineEligible(
   if (t.requiresMarried && !married) return { eligible: false, weight: 0, reason: '' };
   if (t.requiresKids && (host.kidsCount ?? 0) < t.requiresKids) return { eligible: false, weight: 0, reason: '' };
 
+  const tags = getStorylineEligibilityTags(def);
+  const tagCheck = checkEventEligibility(host as unknown as EligibilitySimLike, tags, def.id);
+  if (!tagCheck.eligible) {
+    // Allow explicit linkedJobIds override only if age/prison/relationship constraints pass
+    const jobLinked = Boolean(host.job?.id && def.linkedJobIds?.includes(host.job.id));
+    if (!jobLinked || !tags.requiredJob?.length) {
+      return { eligible: false, weight: 0, reason: '' };
+    }
+    const nonJobCheck = checkEventEligibility(
+      host as unknown as EligibilitySimLike,
+      { ...tags, requiredJob: undefined },
+      def.id
+    );
+    if (!nonJobCheck.eligible) {
+      return { eligible: false, weight: 0, reason: '' };
+    }
+  }
+
   let weight = 10;
   let reason = t.hint;
 
@@ -297,11 +320,10 @@ export function isStorylineEligible(
     case 'fame_comedy':
     case 'fame_social':
       if (fame < 10 && host.stats.looks < 72 && !jobMatch) {
-        weight = 5;
-      } else {
-        weight += fame + (host.stats.looks >= 75 ? 18 : 0);
-        reason = 'Cameras, clout, and Mzansi attention locked onto your name';
+        return { eligible: false, weight: 0, reason: '' };
       }
+      weight += fame + (host.stats.looks >= 75 ? 18 : 0);
+      reason = 'Cameras, clout, and Mzansi attention locked onto your name';
       break;
     case 'politics_civic':
     case 'politics_power':

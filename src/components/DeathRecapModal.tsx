@@ -8,6 +8,7 @@ import {
   SimState,
 } from '../game/mylife';
 import { MAX_REWARDED_ADS_PER_DAY } from '../game/adsMediation';
+import { calculateLegacyScore, computeEstateSettlement } from '../game/generationalLegacy';
 import { DeathSoundId } from '../game/sound';
 
 interface DeathRecapModalProps {
@@ -45,13 +46,38 @@ export const DeathRecapModal: React.FC<DeathRecapModalProps> = ({
 }) => {
   const [view, setView] = useState<'recap' | 'tree'>(initialView);
   const recap = buildDeathRecapSummary(sim);
-  const inheritanceMoney = Math.round(Math.max(0, sim.money) * 0.2);
   const kidsCount = Math.max(
     sim.kidsCount ?? 0,
     (sim.contacts ?? []).filter((c) => c.group === 'Kids').length
   );
+  const houses = sim.ownedHouses ?? [];
+  const shops = sim.ownedShops ?? [];
+  const estate = computeEstateSettlement({
+    cashZar: sim.money,
+    housesCount: houses.length,
+    housesValueZar: houses.reduce((s, h) => s + (h.price ?? 0), 0),
+    businessesCount: shops.length,
+    businessesValueZar: shops.reduce((s, b) => s + ((b as any).price ?? (b as any).value ?? 0), 0),
+    kidsCount,
+    hasPartner: Boolean(sim.partner),
+    will: sim.legacyPlan,
+  });
+  const inheritanceMoney = estate.heirShareZar;
+  const legacyScore = calculateLegacyScore({
+    netWorthZar: estate.grossEstateZar,
+    age: sim.age,
+    generation: sim.generation ?? 1,
+    achievementsCount: (sim.unlockedAchievements ?? []).length,
+    kidsCount,
+    fame: Math.max(sim.actorFame ?? 0, sim.musicFame ?? 0),
+    businessesCount: shops.length,
+    propertiesCount: houses.length,
+    educationLevelBonus: sim.universityDegree ? 300 : sim.matricTier === 'BACHELOR' ? 150 : 0,
+    hasPoliticalOffice: Boolean(sim.politicalOffice),
+    hasCriminalRecord: Boolean(sim.hasCriminalRecord),
+  });
   const fameVal = Math.max(sim.actorFame ?? 0, sim.musicFame ?? 0);
-  const displayMoneyEarned = Math.max(moneyEarned ?? 0, sim.money);
+  const displayMoneyEarned = Math.max(0, moneyEarned ?? 0);
 
   const handleCustomFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -256,6 +282,33 @@ export const DeathRecapModal: React.FC<DeathRecapModalProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* ESTATE & LEGACY SCORE CARD */}
+            <div className="rounded-2xl bg-[#121218] border border-amber-400/30 p-3.5 space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-[#FACC15]">🏛️ Estate &amp; Legacy Score</span>
+                <span className="font-black text-amber-300 tabular-nums">{legacyScore.toLocaleString('en-ZA')} pts</span>
+              </div>
+              <div className="flex justify-between text-white/70">
+                <span>Gross Estate</span>
+                <span className="font-bold text-white tabular-nums">{formatRand(estate.grossEstateZar)}</span>
+              </div>
+              <div className="flex justify-between text-white/70">
+                <span>Executor Fee (3.5%)</span>
+                <span className="font-bold text-rose-300 tabular-nums">-{formatRand(estate.executorFeeZar)}</span>
+              </div>
+              {estate.estateDutyZar > 0 && (
+                <div className="flex justify-between text-white/70">
+                  <span>SA Estate Duty (20% &gt; R3.5M)</span>
+                  <span className="font-bold text-rose-300 tabular-nums">-{formatRand(estate.estateDutyZar)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-white/85 pt-1 border-t border-white/10">
+                <span>Next Gen Inheritance</span>
+                <span className="font-black text-emerald-300 tabular-nums">{formatRand(inheritanceMoney)}</span>
+              </div>
+              <div className="text-[10px] text-white/55">{estate.familyDisputeSummary}</div>
             </div>
 
             {/* DEATH SOUND PICKER */}

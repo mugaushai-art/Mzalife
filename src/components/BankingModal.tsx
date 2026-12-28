@@ -95,6 +95,7 @@ export const BankingModal: React.FC<BankingModalProps> = ({
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string; id: number } | null>(null);
   const [pendingTx, setPendingTx] = useState<PendingBankTx | null>(null);
   const [successPopup, setSuccessPopup] = useState<SuccessPopupState | null>(null);
+  const [statementMonth, setStatementMonth] = useState<string>('ALL');
 
   // Hard mutex + 2-second debounce cooldown so rapid taps can NEVER spam transactions
   const txLockRef = useRef(false);
@@ -105,6 +106,69 @@ export const BankingModal: React.FC<BankingModalProps> = ({
   const loans = sim.bankLoans ?? [];
   const transactions = [...(sim.bankTransactions ?? [])].reverse();
   const totalBanked = getTotalBankBalances(sim);
+
+  // Build unified monthly bank statement from bankTransactions + financialLedger
+  const statementEntries = useMemo(() => {
+    const bankRows = (sim.bankTransactions ?? []).map((tx) => ({
+      id: `b_${tx.id}`,
+      monthKey: `Age ${tx.age} · M${tx.months ?? 0}`,
+      age: tx.age,
+      months: tx.months ?? 0,
+      source: tx.bankName,
+      category: tx.type.replace('_', ' ').toUpperCase(),
+      description: tx.note,
+      amount: tx.amount,
+      balanceAfter: tx.balanceAfter,
+    }));
+    const ledgerRows = (sim.financialLedger ?? []).map((le) => ({
+      id: `l_${le.id}`,
+      monthKey: `Age ${le.age} · M${le.months ?? 0}`,
+      age: le.age,
+      months: le.months ?? 0,
+      source: 'Wallet / Cashflow',
+      category: le.category,
+      description: le.description,
+      amount: le.amountZar,
+      balanceAfter: le.balanceAfterZar,
+    }));
+    const merged = [...bankRows, ...ledgerRows];
+    // Sort newest first
+    merged.sort((a, b) => {
+      if (b.age !== a.age) return b.age - a.age;
+      return b.months - a.months;
+    });
+    return merged;
+  }, [sim.bankTransactions, sim.financialLedger]);
+
+  const statementMonthKeys = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const row of statementEntries) {
+      if (!seen.has(row.monthKey)) {
+        seen.add(row.monthKey);
+        out.push(row.monthKey);
+      }
+    }
+    return out;
+  }, [statementEntries]);
+
+  const visibleStatement = useMemo(
+    () =>
+      statementMonth === 'ALL'
+        ? statementEntries
+        : statementEntries.filter((r) => r.monthKey === statementMonth),
+    [statementEntries, statementMonth]
+  );
+
+  const statementTotals = useMemo(() => {
+    let moneyIn = 0;
+    let moneyOut = 0;
+    for (const r of visibleStatement) {
+      if (r.amount >= 0) moneyIn += r.amount;
+      else moneyOut += Math.abs(r.amount);
+    }
+    return { moneyIn, moneyOut, net: moneyIn - moneyOut };
+  }, [visibleStatement]);
 
   const selectedAccount = accounts.find((a) => a.id === activeAccountId) ?? accounts[0] ?? null;
   const selectedBank = getBankById(selectedBankId);
@@ -500,7 +564,7 @@ export const BankingModal: React.FC<BankingModalProps> = ({
               ['accounts', `My Accounts (${accounts.length})`],
               ['open', 'Open Account (7 Banks)'],
               ['loans', `Credit & Loans (${loans.length})`],
-              ['ledger', 'Transactions'],
+              ['ledger', 'Bank Statement'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1026,31 +1090,137 @@ export const BankingModal: React.FC<BankingModalProps> = ({
           )}
 
           {tab === 'ledger' && (
-            <div className="divide-y divide-white/10 rounded-xl border border-white/15 px-3">
-              {transactions.length === 0 ? (
-                <div className="py-8 text-center text-xs text-white/55">No bank transactions yet.</div>
-              ) : (
-                transactions.map((tx) => (
-                  <div key={tx.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-bold truncate">
-                        {tx.bankName} · {tx.note}
-                      </div>
-                      <div className="text-white/55">
-                        Age {tx.age}
-                        {tx.months ? ` (${tx.months}m)` : ''} · Bal {formatRand(tx.balanceAfter)}
-                      </div>
+            <div className="space-y-3">
+              {/* Official Bank Statement Header Card */}
+              <div className="rounded-2xl border border-white/15 bg-gradient-to-br from-[#0E243F] to-[#111827] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[10.5px] font-black uppercase tracking-widest text-[#38BDF8]">
+                      Official Monthly Bank Statement
                     </div>
-                    <div
-                      className={`font-mono font-bold tabular-nums shrink-0 ${
-                        tx.amount >= 0 ? 'text-[#22C55E]' : 'text-[#F87171]'
-                      }`}
-                    >
-                      {tx.amount >= 0 ? '+' : ''}
-                      {formatRand(tx.amount)}
+                    <div className="text-base font-black text-white mt-0.5">
+                      {sim.name}
+                    </div>
+                    <div className="text-[11px] text-white/60">
+                      {statementMonth === 'ALL' ? 'All Recorded Periods' : statementMonth} ·{' '}
+                      {selectedAccount
+                        ? `${selectedAccount.bankName} #${selectedAccount.accountNumber.slice(-4)}`
+                        : 'Wallet & Multi-Bank Summary'}
                     </div>
                   </div>
-                ))
+                  <div className="text-right shrink-0">
+                    <div className="text-[10px] font-bold uppercase text-white/55">Closing Bal</div>
+                    <div className="text-sm font-mono font-black text-[#22C55E] tabular-nums">
+                      {formatRand(sim.money + totalBanked)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Month Filter Chips */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setStatementMonth('ALL')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      statementMonth === 'ALL'
+                        ? 'bg-[#38BDF8] text-[#082F49]'
+                        : 'bg-white/10 text-white/75 hover:text-white'
+                    }`}
+                  >
+                    All Months ({statementEntries.length})
+                  </button>
+                  {statementMonthKeys.map((mk) => (
+                    <button
+                      key={mk}
+                      type="button"
+                      onClick={() => setStatementMonth(mk)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        statementMonth === mk
+                          ? 'bg-[#38BDF8] text-[#082F49]'
+                          : 'bg-white/10 text-white/75 hover:text-white'
+                      }`}
+                    >
+                      {mk}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Monthly Summary Totals */}
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="rounded-xl bg-black/35 border border-emerald-500/25 p-2 text-center">
+                    <div className="text-[10px] font-bold uppercase text-emerald-300/80">Money In</div>
+                    <div className="text-xs font-mono font-black text-[#22C55E] tabular-nums mt-0.5">
+                      +{formatRand(statementTotals.moneyIn)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-black/35 border border-rose-500/25 p-2 text-center">
+                    <div className="text-[10px] font-bold uppercase text-rose-300/80">Money Out</div>
+                    <div className="text-xs font-mono font-black text-[#F87171] tabular-nums mt-0.5">
+                      -{formatRand(statementTotals.moneyOut)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-black/35 border border-white/15 p-2 text-center">
+                    <div className="text-[10px] font-bold uppercase text-white/60">Net Flow</div>
+                    <div
+                      className={`text-xs font-mono font-black tabular-nums mt-0.5 ${
+                        statementTotals.net >= 0 ? 'text-[#38BDF8]' : 'text-[#F87171]'
+                      }`}
+                    >
+                      {statementTotals.net >= 0 ? '+' : ''}
+                      {formatRand(statementTotals.net)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Statement Line Items */}
+              <div className="rounded-2xl border border-white/15 bg-white/[0.02] overflow-hidden">
+                <div className="grid grid-cols-[1fr_auto] gap-2 px-3 py-2 bg-white/5 border-b border-white/10 text-[10.5px] font-black uppercase tracking-wider text-white/60">
+                  <span>Date / Description / Category</span>
+                  <span className="text-right">Amount &amp; Bal</span>
+                </div>
+                {visibleStatement.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-white/55 px-4">
+                    No monthly transactions recorded yet. Earn a salary, shop, buy gadgets, or transfer cash to populate your statement.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-white/10">
+                    {visibleStatement.map((tx) => (
+                      <div key={tx.id} className="px-3 py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-bold text-white truncate">{tx.description}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] text-white/55">
+                            <span className="font-semibold text-[#7DD3FC]">{tx.monthKey}</span>
+                            <span>·</span>
+                            <span className="px-1.5 py-0.2 rounded bg-white/10 text-white/80 font-semibold">
+                              {tx.category}
+                            </span>
+                            <span>·</span>
+                            <span>{tx.source}</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums font-mono">
+                          <div
+                            className={`font-black text-[12.5px] ${
+                              tx.amount >= 0 ? 'text-[#22C55E]' : 'text-[#F87171]'
+                            }`}
+                          >
+                            {tx.amount >= 0 ? '+' : ''}
+                            {formatRand(tx.amount)}
+                          </div>
+                          <div className="text-[10px] text-white/50">
+                            Bal {formatRand(tx.balanceAfter)}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {transactions.length > 0 && (
+                <div className="text-[10.5px] text-center text-white/45">
+                  Showing {visibleStatement.length} transaction(s) across {statementMonthKeys.length} recorded month(s).
+                </div>
               )}
             </div>
           )}

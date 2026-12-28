@@ -130,6 +130,7 @@ export interface PartnerDomesticProfile {
   name: string;
   employmentStatus: 'employed' | 'unemployed' | 'self_employed' | 'student';
   monthlyIncomeCents: number;
+  savingsCents?: number;
   traits: PartnerPersonalityTraits;
   relationshipStatus: 'dating' | 'engaged' | 'married' | 'separated' | 'divorced';
   cohabiting: boolean;

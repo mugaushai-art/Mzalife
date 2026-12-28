@@ -29,6 +29,7 @@ import {
   SocietyCategoryMeta,
 } from '../game/livingSocietyTypes';
 import { formatRand, getContactAge, getPersonEmoji, SimState } from '../game/mylife';
+import { PetsCategoryBrowser } from './PetsCategoryBrowser';
 
 interface LivingSocietyHubModalProps {
   sim: SimState;
@@ -68,6 +69,7 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
   const [activeAction, setActiveAction] = useState<SocietyActionDef | null>(null);
   const [selectedTargetId, setSelectedTargetId] = useState<string>(initialTargetContactId ?? '');
   const [consentChecked, setConsentChecked] = useState<boolean>(true);
+  const [visibleLimit, setVisibleLimit] = useState<number>(50);
   const [lastOutcome, setLastOutcome] = useState<{
     ok: boolean;
     title: string;
@@ -165,120 +167,146 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
   const activeEligibility = activeAction ? evaluateActionEligibility(sim, activeAction) : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-2xl h-[92vh] sm:h-[86vh] bg-[#111827] text-white rounded-t-3xl sm:rounded-3xl border border-white/15 flex flex-col overflow-hidden shadow-2xl">
-        {/* Top Bar */}
-        <div className="shrink-0 px-4 py-3 border-b border-white/15 bg-[#0F172A] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold truncate">Living Society</h2>
-            <p className="text-[11px] text-slate-300 truncate">
-              1,640 contextual actions · {formatRand(sim.money)} · Age {sim.age}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Living Society"
-            className="min-h-[44px] min-w-[44px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Living Society"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[92dvh] bg-[#0F1115] text-white rounded-[16px] border border-[#2A2E38] flex flex-col overflow-hidden shadow-2xl"
+      >
+        {/* Sticky Top Section: Header + Search + Tabs + Filters */}
+        <div className="sticky top-0 z-20 shrink-0 bg-[#0F1115] border-b border-[#2A2E38]">
+          <header className="px-4 py-3 border-b border-[#2A2E38] bg-[#0F1115] flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[20px] font-bold leading-[1.25] whitespace-normal break-words">
+                Living Society
+              </h2>
+              <p className="text-[13px] text-[#9AA3B2] tabular-nums leading-[1.35] mt-0.5 whitespace-normal break-words">
+                Age {sim.age} · Wallet:{' '}
+                <span className="text-[#22C55E] font-semibold">{formatRand(sim.money)}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Living Society"
+              className="w-11 h-11 rounded-full bg-[#1A1D24] hover:bg-[#242833] border border-[#2A2E38] flex items-center justify-center shrink-0 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </header>
 
-        {/* Search + View Mode Switch */}
-        <div className="shrink-0 px-4 py-2.5 border-b border-white/10 bg-[#111827] space-y-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search actions by name or code (e.g. stokvel, lobola, 0401)..."
-              className="w-full bg-slate-900 border border-white/15 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white px-1"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setViewTab('RECOMMENDED');
-                  setActiveAction(null);
+          {/* Search + View Mode Switch */}
+          <div className="px-4 py-3 bg-[#0F1115] space-y-2.5">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#9AA3B2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleLimit(50);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-                  viewTab === 'RECOMMENDED'
-                    ? 'bg-sky-500 text-white'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                For You Now
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setViewTab('CATEGORIES');
-                  setActiveAction(null);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-                  viewTab === 'CATEGORIES'
-                    ? 'bg-sky-500 text-white'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Filter className="w-3.5 h-3.5" />
-                Categories (41)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setViewTab('NPC_MEMORY');
-                  setActiveAction(null);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-                  viewTab === 'NPC_MEMORY'
-                    ? 'bg-sky-500 text-white'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                NPC Memory
-              </button>
+                placeholder="Search actions by name or code (e.g. stokvel, lobola, 0401)..."
+                className="w-full min-h-[42px] bg-[#1A1D24] border border-[#2A2E38] rounded-[12px] pl-9 pr-14 py-2 text-[13px] text-white placeholder:text-[#9AA3B2] focus:outline-none focus:border-[#3B82F6]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setVisibleLimit(50);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-semibold text-[#9AA3B2] hover:text-white px-1"
+                >
+                  Clear
+                </button>
+              )}
             </div>
 
-            {viewTab !== 'NPC_MEMORY' && (
-              <div className="flex items-center gap-1 text-[11px]">
-                {(['ELIGIBLE', 'FREE', 'ALL'] as EligibilityFilter[]).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setEligFilter(f)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors ${
-                      eligFilter === f
-                        ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
-                        : 'bg-slate-900 text-slate-300 border border-white/10 hover:text-white'
-                    }`}
-                  >
-                    {f === 'ELIGIBLE' ? 'Eligible Now' : f === 'FREE' ? 'Free' : 'All'}
-                  </button>
-                ))}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#1A1D24] border border-[#2A2E38] rounded-full w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewTab('RECOMMENDED');
+                    setActiveAction(null);
+                    setVisibleLimit(50);
+                  }}
+                  className={`min-h-[38px] px-3 rounded-full text-[12px] font-bold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5 ${
+                    viewTab === 'RECOMMENDED'
+                      ? 'bg-white text-black'
+                      : 'text-[#9AA3B2] hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>For You</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewTab('CATEGORIES');
+                    setActiveAction(null);
+                    setVisibleLimit(50);
+                  }}
+                  className={`min-h-[38px] px-3 rounded-full text-[12px] font-bold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5 ${
+                    viewTab === 'CATEGORIES'
+                      ? 'bg-white text-black'
+                      : 'text-[#9AA3B2] hover:text-white'
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5 shrink-0" />
+                  <span>Categories</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewTab('NPC_MEMORY');
+                    setActiveAction(null);
+                    setVisibleLimit(50);
+                  }}
+                  className={`min-h-[38px] px-3 rounded-full text-[12px] font-bold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5 ${
+                    viewTab === 'NPC_MEMORY'
+                      ? 'bg-white text-black'
+                      : 'text-[#9AA3B2] hover:text-white'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>NPCs</span>
+                </button>
               </div>
-            )}
+
+              {viewTab !== 'NPC_MEMORY' && (
+                <div className="flex items-center gap-1.5 text-[12px]">
+                  {(['ELIGIBLE', 'FREE', 'ALL'] as EligibilityFilter[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => {
+                        setEligFilter(f);
+                        setVisibleLimit(50);
+                      }}
+                      className={`min-h-[34px] px-3 rounded-full font-semibold whitespace-nowrap transition-colors ${
+                        eligFilter === f
+                          ? 'bg-[#22C55E] text-black'
+                          : 'bg-[#1A1D24] text-[#9AA3B2] border border-[#2A2E38] hover:text-white'
+                      }`}
+                    >
+                      {f === 'ELIGIBLE' ? 'Eligible' : f === 'FREE' ? 'Free' : 'All'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Main Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3 journal-scroll">
+        <div className="mz-modal-scroll flex flex-col gap-3">
           {/* Result Banner */}
           {lastOutcome && (
             <div
@@ -321,7 +349,7 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
 
           {/* Action Inspector View */}
           {activeAction ? (
-            <div className="rounded-2xl bg-slate-900/90 border border-white/15 p-4 space-y-3">
+            <div className="list-item rounded-[16px] bg-[#1A1D24] border border-[#2A2E38] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-mono text-sky-300">
                   #{activeAction.code} · {activeAction.category.replace(/_/g, ' ')}
@@ -452,44 +480,47 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
               </button>
             </div>
           ) : viewTab === 'NPC_MEMORY' ? (
-            <div className="space-y-2.5">
+            <div className="mz-list">
               {society.lastAutonomyNote && (
-                <div className="rounded-xl bg-sky-500/15 border border-sky-400/30 px-3 py-2 text-xs text-sky-100">
+                <div className="list-item rounded-[14px] bg-[#1A1D24] border border-[#3B82F6]/45 px-4 py-3 text-[13px] text-[#BFDBFE] leading-[1.4]">
                   Latest NPC Autonomy Update: {society.lastAutonomyNote}
                 </div>
               )}
               {npcListWithProfiles.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-400">
+                <div className="list-item rounded-[16px] bg-[#1A1D24] border border-[#2A2E38] text-center py-8 px-4 text-[13px] text-[#9AA3B2]">
                   No contacts yet. Try action #1601 (Meet new NPC) in NPC Society!
                 </div>
               ) : (
                 npcListWithProfiles.map(({ contact, profile }) => (
                   <div
                     key={contact.id}
-                    className="rounded-2xl bg-slate-900/75 border border-white/10 p-3 space-y-1.5"
+                    className="list-item rounded-[16px] bg-[#1A1D24] border border-[#2A2E38] p-4 flex flex-col gap-1.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-bold text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-[15px] font-bold text-white leading-[1.35] min-w-0 whitespace-normal break-words">
                         {getPersonEmoji(contact.race, contact.gender)} {contact.name}
                       </div>
-                      <span className="text-xs font-mono text-emerald-300 tabular-nums">
+                      <span className="text-[12px] font-mono font-semibold text-[#22C55E] tabular-nums shrink-0 text-right">
                         {contact.status}% Rel · Trust {contact.trust ?? 50}%
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-300">
+                    <div className="text-[13px] text-[#9AA3B2] leading-[1.4] whitespace-normal break-words">
                       {contact.relation} · Age {getContactAge(contact, sim.age)} · {profile.occupation} ·{' '}
                       {profile.hometown}
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[13px] text-[#9AA3B2] leading-[1.4] whitespace-normal break-words">
                       Interest: {profile.interest} · Goal: {profile.personalGoal}
                       {profile.debtOwedToPlayer > 0
                         ? ` · Owes you ${formatRand(profile.debtOwedToPlayer)}`
                         : ''}
                     </div>
                     {profile.memories.length > 0 && (
-                      <div className="pt-1 border-t border-white/10 space-y-0.5">
+                      <div className="pt-2 mt-1 border-t border-[#2A2E38] flex flex-col gap-1">
                         {profile.memories.slice(0, 3).map((mem) => (
-                          <div key={mem.id} className="text-[11px] text-slate-200">
+                          <div
+                            key={mem.id}
+                            className="text-[12px] text-[#D1D5DB] leading-[1.4] whitespace-normal break-words"
+                          >
                             • Age {mem.age}: {mem.summary}
                           </div>
                         ))}
@@ -503,15 +534,18 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
             <>
               {/* Category Browser Controls */}
               {viewTab === 'CATEGORIES' && searchQuery.trim().length < 2 && (
-                <div className="space-y-2.5">
+                <div className="shrink-0 space-y-2.5">
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 journal-scroll">
                     <button
                       type="button"
-                      onClick={() => setSelectedGroup('ALL')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                      onClick={() => {
+                        setSelectedGroup('ALL');
+                        setVisibleLimit(50);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap shrink-0 ${
                         selectedGroup === 'ALL'
-                          ? 'bg-white text-slate-950'
-                          : 'bg-slate-900 text-slate-300 border border-white/10'
+                          ? 'bg-white text-black'
+                          : 'bg-[#1A1D24] text-[#9AA3B2] border border-[#2A2E38]'
                       }`}
                     >
                       All Groups
@@ -524,11 +558,12 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                           setSelectedGroup(g);
                           const first = SOCIETY_CATEGORIES.find((c) => c.group === g);
                           if (first) setSelectedCategory(first.id);
+                          setVisibleLimit(50);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap shrink-0 ${
                           selectedGroup === g
-                            ? 'bg-white text-slate-950'
-                            : 'bg-slate-900 text-slate-300 border border-white/10'
+                            ? 'bg-white text-black'
+                            : 'bg-[#1A1D24] text-[#9AA3B2] border border-[#2A2E38]'
                         }`}
                       >
                         {g}
@@ -541,11 +576,14 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        onClick={() => {
+                          setSelectedCategory(cat.id);
+                          setVisibleLimit(50);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           selectedCategory === cat.id
-                            ? 'bg-sky-500 text-white'
-                            : 'bg-slate-900 text-slate-300 border border-white/10 hover:text-white'
+                            ? 'bg-[#3B82F6] text-white'
+                            : 'bg-[#1A1D24] text-[#9AA3B2] border border-[#2A2E38] hover:text-white'
                         }`}
                       >
                         {cat.emoji} {cat.label}
@@ -553,7 +591,7 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                     ))}
                   </div>
 
-                  <div className="text-xs text-slate-300 px-1">
+                  <div className="text-[13px] text-[#9AA3B2] px-1 leading-[1.4]">
                     <span className="font-bold text-white">
                       {activeCategoryMeta.emoji} {activeCategoryMeta.label}
                     </span>{' '}
@@ -632,8 +670,16 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                   </div>
                 )}
 
-              {/* Action List */}
-              {visibleActions.length === 0 ? (
+              {/* Dedicated Pets Category Menu & Sub-Lists (Layout Only) */}
+              {viewTab === 'CATEGORIES' &&
+              selectedCategory === 'PETS' &&
+              searchQuery.trim().length < 2 ? (
+                <PetsCategoryBrowser
+                  sim={sim}
+                  actions={getActionsByCategory('PETS')}
+                  onSelectAction={handleOpenAction}
+                />
+              ) : visibleActions.length === 0 ? (
                 <div className="text-center py-8 space-y-2">
                   <p className="text-xs text-slate-300">
                     No actions match your current filter ({eligFilter === 'ELIGIBLE' ? 'Eligible Now' : eligFilter}).
@@ -649,51 +695,51 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="divide-y divide-white/10">
-                  {visibleActions.map((act) => {
+                <div className="mz-list">
+                  {visibleActions.slice(0, visibleLimit).map((act) => {
                     const elig = evaluateActionEligibility(sim, act);
                     return (
                       <button
                         key={act.id}
                         type="button"
                         onClick={() => handleOpenAction(act)}
-                        className={`w-full text-left py-2.5 px-2 hover:bg-white/[0.04] transition-colors flex items-center justify-between gap-3 ${
-                          !elig.eligible ? 'opacity-65' : ''
-                        }`}
+                        className="list-item w-full p-4 rounded-[16px] bg-[#1A1D24] border border-[#2A2E38] hover:bg-[#21252F] text-left flex items-center gap-3 transition-colors"
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                        <div className="min-w-0 flex-1 flex flex-col gap-1">
+                          <div
+                            className={`text-[15px] font-semibold leading-[1.35] whitespace-normal break-words ${
+                              elig.eligible ? 'text-white' : 'text-[#9AA3B2]'
+                            }`}
+                          >
+                            <span className="text-[12px] font-mono text-[#9AA3B2] tabular-nums mr-1.5">
                               #{act.code}
                             </span>
-                            <span className="text-sm font-semibold text-white truncate">
-                              {act.title}
-                            </span>
+                            {act.title}
                           </div>
-                          <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
+                          <div className="text-[13px] text-[#9AA3B2] flex items-center gap-2 flex-wrap leading-[1.4]">
                             <span>{act.category.replace(/_/g, ' ')}</span>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
+                              <Clock className="w-3 h-3 shrink-0" />
                               {act.durationLabel}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className={act.costZar > 0 ? 'text-emerald-300 font-semibold' : ''}>
+                            <span className={act.costZar > 0 ? 'text-[#22C55E] font-semibold' : ''}>
                               {act.costZar === 0 ? 'Free' : formatRand(act.costZar)}
                             </span>
                             {!elig.eligible && elig.reason && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-amber-300">{elig.reason}</span>
+                                <span className="text-[#FACC15]">{elig.reason}</span>
                               </>
                             )}
                           </div>
                         </div>
                         <span
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                          className={`shrink-0 min-w-[76px] h-[40px] px-3 rounded-full flex items-center justify-center text-[13px] font-bold ${
                             elig.eligible
-                              ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                              : 'bg-slate-800 text-slate-400 border border-white/10'
+                              ? 'bg-[#3B82F6] text-white'
+                              : 'bg-[#2A2E38] text-[#9AA3B2]'
                           }`}
                         >
                           {elig.eligible ? 'Open' : 'Locked'}
@@ -701,6 +747,15 @@ export const LivingSocietyHubModal: React.FC<LivingSocietyHubModalProps> = ({
                       </button>
                     );
                   })}
+                  {visibleActions.length > visibleLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((prev) => prev + 50)}
+                      className="list-item w-full min-h-[48px] rounded-[14px] bg-[#1A1D24] border border-[#2A2E38] hover:bg-[#21252F] text-[14px] font-bold text-[#3B82F6] flex items-center justify-center"
+                    >
+                      Load More ({visibleActions.length - visibleLimit} remaining)
+                    </button>
+                  )}
                 </div>
               )}
             </>

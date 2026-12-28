@@ -15,6 +15,10 @@ import {
   SocietyOutcomeTemplate,
   SocietyPrereqKey,
 } from './livingSocietyTypes';
+import {
+  checkEventEligibility,
+  getSocietyActionEligibilityTags,
+} from './eventEligibility';
 
 export const LIVING_SOCIETY_CATALOG: SocietyActionDef[] = [
   ...LIVING_SOCIETY_PART_1,
@@ -308,9 +312,9 @@ function checkPrereq(
         ? { ok: true }
         : { ok: false, reason: 'Open a brokerage account (0443) first.' };
     case 'is_senior_or_retired':
-      return sim.age >= 55 || Boolean(society.flags.isRetired)
+      return sim.age >= 60 || Boolean(society.flags.isRetired && sim.age >= 60)
         ? { ok: true }
-        : { ok: false, reason: 'Unlocks at age 55+ or after retiring.' };
+        : { ok: false, reason: 'Unlocks at age 60+ (retirement/pension).' };
     case 'in_justice_or_record':
       return Boolean(
         sim.prison?.inPrison ||
@@ -338,11 +342,10 @@ function checkPrereq(
       return Boolean(
         (sim.job &&
           ['Hospitality', 'Trades', 'Business', 'Community'].includes(sim.job.sector ?? '')) ||
-          society.flags.hasArtisanCert ||
-          sim.age >= 16
+          society.flags.hasArtisanCert
       )
         ? { ok: true }
-        : { ok: false, reason: 'Requires age 16+ hospitality/service/trade eligibility.' };
+        : { ok: false, reason: 'Requires a hospitality/service/trade job or artisan certificate.' };
     case 'has_farmland':
       return Boolean(society.flags.hasFarmland)
         ? { ok: true }
@@ -453,6 +456,16 @@ export function evaluateActionEligibility(
         };
       }
     }
+  }
+
+  const eligTags = getSocietyActionEligibilityTags(action);
+  const eligCheck = checkEventEligibility(sim, eligTags, action.id);
+  if (!eligCheck.eligible) {
+    return {
+      eligible: false,
+      reason: eligCheck.reason ?? 'Not eligible right now.',
+      cooldownRemaining: 0,
+    };
   }
 
   for (const prereq of action.prereqs) {

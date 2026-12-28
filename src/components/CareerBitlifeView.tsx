@@ -63,6 +63,7 @@ interface CareerBitlifeViewProps {
   onHireStreetCrew?: (role: SyndicateCrewRoleId) => { ok: boolean; msg: string } | void;
   onFireStreetCrew?: (role: SyndicateCrewRoleId) => void;
   onLeaveTheStreets?: () => void;
+  onOpenWorkplace?: () => void;
 }
 
 export const CareerBitlifeView: React.FC<CareerBitlifeViewProps> = ({
@@ -82,6 +83,7 @@ export const CareerBitlifeView: React.FC<CareerBitlifeViewProps> = ({
   onHireStreetCrew,
   onFireStreetCrew,
   onLeaveTheStreets,
+  onOpenWorkplace,
 }) => {
   const [bossPopupOpen, setBossPopupOpen] = useState(false);
   const [crewPopupOpen, setCrewPopupOpen] = useState(false);
@@ -823,8 +825,28 @@ export const CareerBitlifeView: React.FC<CareerBitlifeViewProps> = ({
         </div>
       </div>
 
-      {/* ONE simple white list — EXACTLY 6 rows, zero section headers */}
+      {/* ONE simple white list */}
       <div className="divide-y divide-[#E5E7EB] border-b border-[#E5E7EB] bg-white">
+        {onOpenWorkplace && (
+          <button
+            type="button"
+            onClick={onOpenWorkplace}
+            className="w-full min-h-[56px] px-2.5 py-2 flex items-center justify-between gap-2.5 text-left bg-[#EFF6FF] hover:bg-[#DBEAFE] active:bg-[#BFDBFE] transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-xl leading-none shrink-0">🏢</span>
+              <div className="min-w-0">
+                <div className="text-[14px] font-black text-[#1E3A8A] leading-tight">
+                  Workplace Portal
+                </div>
+                <div className="text-[11.5px] font-semibold text-[#1D4ED8] truncate">
+                  Boss · Workmates · HR · Payslip · UIF · GEPF · SARS Tax
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#1E40AF] shrink-0" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() =>

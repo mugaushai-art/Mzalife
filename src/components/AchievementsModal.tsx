@@ -1,15 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ChevronLeft, X } from 'lucide-react';
 import {
-  ACHIEVEMENT_CATEGORIES,
-  AchievementCategory,
-  AchievementDef,
-  SA_ACHIEVEMENTS,
-} from '../game/achievements';
-import { SimState } from '../game/mylife';
+  MZANSI_ACHIEVEMENT_CATEGORIES,
+  MZANSI_ACHIEVEMENTS,
+  loadPersistedMzansiAchievements,
+} from '../game/mzansiAchievements';
+import type { AchievementDef } from '../game/achievements';
+import type { SimState } from '../game/mylife';
 
 interface AchievementToastBannerProps {
-  achievement: AchievementDef;
+  achievement: Pick<AchievementDef, 'title' | 'description' | 'emoji' | 'category'>;
   isBlack: boolean;
   onOpen: () => void;
   onDismiss: () => void;
@@ -46,12 +46,10 @@ export const AchievementToastBanner: React.FC<AchievementToastBannerProps> = ({
             {achievement.emoji}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-              🏆 Achievement · {achievement.category}
+            <div className="text-[11px] font-bold leading-snug text-amber-500 truncate">
+              🏆 Achievement Unlocked! {achievement.title}
             </div>
-            <div className="text-xs font-bold truncate leading-snug">
-              {achievement.title} — {achievement.description}
-            </div>
+            <div className="text-[10.5px] opacity-80 truncate">{achievement.description}</div>
           </div>
         </button>
 
@@ -77,142 +75,128 @@ export const AchievementToastBanner: React.FC<AchievementToastBannerProps> = ({
 
 interface AchievementsModalProps {
   sim: SimState;
+  unlockedIdsOverride?: string[];
   onClose: () => void;
 }
 
-export const AchievementsModal: React.FC<AchievementsModalProps> = ({ sim, onClose }) => {
-  const [filter, setFilter] = useState<'All' | AchievementCategory>('All');
-  const [search, setSearch] = useState('');
-  const unlockedSet = new Set(sim.unlockedAchievements ?? []);
+export const AchievementsModal: React.FC<AchievementsModalProps> = ({
+  sim: _sim,
+  unlockedIdsOverride,
+  onClose,
+}) => {
+  const unlockedSet = useMemo(() => {
+    const ids = unlockedIdsOverride ?? loadPersistedMzansiAchievements().unlockedIds;
+    return new Set(ids);
+  }, [unlockedIdsOverride]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return SA_ACHIEVEMENTS.filter((a) => (filter === 'All' ? true : a.category === filter)).filter(
-      (a) =>
-        !q ||
-        a.title.toLowerCase().includes(q) ||
-        a.description.toLowerCase().includes(q) ||
-        a.category.toLowerCase().includes(q)
-    );
-  }, [filter, search]);
+  const unlockedCount = useMemo(
+    () => MZANSI_ACHIEVEMENTS.filter((a) => unlockedSet.has(a.id)).length,
+    [unlockedSet]
+  );
 
-  const unlockedCount = SA_ACHIEVEMENTS.filter((a) => unlockedSet.has(a.id)).length;
-  const pct = Math.round((unlockedCount / Math.max(1, SA_ACHIEVEMENTS.length)) * 100);
+  const grouped = useMemo(
+    () =>
+      MZANSI_ACHIEVEMENT_CATEGORIES.map((category) => ({
+        category,
+        items: MZANSI_ACHIEVEMENTS.filter((a) => a.category === category),
+      })),
+    []
+  );
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Achievements"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md"
+      aria-label="ACHIEVEMENTS"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-0 sm:p-4"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[90dvh] rounded-[26px] bg-[#131419]/95 backdrop-blur-xl border border-amber-400/25 shadow-[0_24px_75px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden text-white animate-choice-slide-up"
-      >
-        <header className="px-5 pt-4 pb-3 border-b border-white/15 shrink-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[17px] font-extrabold tracking-tight">
-                🏆 Achievements ({unlockedCount} / {SA_ACHIEVEMENTS.length})
-              </h2>
-              <p className="text-[11px] text-white/65">
-                100 milestones across 10 real-world South African life categories
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Achievements"
-              className="w-7 h-7 rounded-full bg-white/10 border border-white/20 text-white/80 hover:text-white flex items-center justify-center shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="space-y-1">
-            <div className="flex justify-between text-[10.5px] font-mono tabular-nums text-amber-300">
-              <span>Completion</span>
-              <span>{pct}%</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+      <div className="w-full max-w-lg h-[100dvh] sm:h-[90dvh] sm:rounded-2xl bg-white text-[#111827] flex flex-col overflow-hidden shadow-2xl">
+        {/* Top header: back arrow left, ACHIEVEMENTS center, total unlocked number badge right */}
+        <header className="shrink-0 bg-[#1B6EC2] text-white px-3 py-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Back"
+            className="min-w-[40px] min-h-[40px] rounded-full hover:bg-white/15 flex items-center justify-center shrink-0 transition-colors"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+
+          <h2 className="text-[17px] font-extrabold tracking-wide uppercase text-center flex-1">
+            ACHIEVEMENTS
+          </h2>
+
+          <div
+            className="min-w-[40px] h-8 px-2.5 rounded-full bg-white text-[#1B6EC2] text-sm font-extrabold flex items-center justify-center tabular-nums shrink-0 shadow-sm"
+            aria-label={`${unlockedCount} unlocked`}
+          >
+            {unlockedCount}
           </div>
         </header>
 
-        <div className="px-4 pt-3 pb-2 space-y-2 shrink-0 border-b border-white/10">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-white/45 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search 100 achievements..."
-              className="w-full rounded-xl bg-white/[0.06] border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-white/45"
-            />
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 journal-scroll">
-            {(['All', ...ACHIEVEMENT_CATEGORIES] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setFilter(cat)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                  filter === cat
-                    ? 'bg-amber-400 text-black'
-                    : 'bg-white/[0.07] border border-white/15 text-white/75 hover:bg-white/15'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
+        {/* Yellow bar under header: X of Y achievements earned */}
+        <div className="shrink-0 bg-[#FACC15] text-[#111827] px-4 py-2 text-center text-[13px] font-bold border-b border-[#EAB308]">
+          {unlockedCount} of {MZANSI_ACHIEVEMENTS.length} achievements earned
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5 pt-2.5 space-y-2 journal-scroll">
-          {filtered.map((ach) => {
-            const unlocked = unlockedSet.has(ach.id);
-            return (
-              <div
-                key={ach.id}
-                className={`p-3 rounded-2xl border flex items-center gap-3 transition-colors ${
-                  unlocked
-                    ? 'bg-amber-500/15 border-amber-400/45 text-white'
-                    : 'bg-white/[0.04] border-white/10 text-white/55'
-                }`}
-              >
-                <span
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
-                    unlocked ? 'bg-amber-400/25 border border-amber-300/40' : 'bg-white/5'
-                  }`}
-                >
-                  {ach.emoji}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold truncate">{ach.title}</span>
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
-                        unlocked
-                          ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/35'
-                          : 'bg-white/8 text-white/45'
-                      }`}
-                    >
-                      {unlocked ? 'Unlocked ✓' : ach.category}
-                    </span>
-                  </div>
-                  <div className="text-xs opacity-80">{ach.description}</div>
-                </div>
+        {/* Scrollable list grouped by grey category headers */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white">
+          {grouped.map(({ category, items }) => (
+            <section key={category}>
+              <div className="bg-[#E5E7EB] text-[#374151] px-4 py-1.5 text-[12px] font-extrabold uppercase tracking-wider border-y border-[#D1D5DB]">
+                {category}
               </div>
-            );
-          })}
-          {filtered.length === 0 && (
-            <p className="py-8 text-center text-xs text-white/50">No matching achievements found.</p>
-          )}
+              <div className="divide-y divide-[#E5E7EB]">
+                {items.map((ach) => {
+                  const unlocked = unlockedSet.has(ach.id);
+                  return (
+                    <div
+                      key={ach.id}
+                      className="px-4 py-3 flex items-center gap-3 bg-white"
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-2xl shrink-0 ${
+                          unlocked
+                            ? 'bg-[#EFF6FF] border border-[#BFDBFE]'
+                            : 'bg-[#F3F4F6] grayscale opacity-45'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {ach.emoji}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-[14px] font-bold leading-tight truncate ${
+                            unlocked ? 'text-[#0B5FA5]' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          {ach.title}
+                        </div>
+                        <div
+                          className={`text-[12px] leading-snug mt-0.5 ${
+                            unlocked ? 'text-[#4B5563]' : 'text-[#9CA3AF]'
+                          }`}
+                        >
+                          {ach.description}
+                        </div>
+                      </div>
+
+                      {unlocked && (
+                        <span
+                          className="text-lg shrink-0"
+                          aria-label="Unlocked"
+                          title="Earned"
+                        >
+                          ✅
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       </div>
     </div>

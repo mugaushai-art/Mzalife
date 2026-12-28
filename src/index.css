@@ -4,6 +4,7 @@
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-lifelog: "Montserrat", "Avenir Next", "Avenir", "Century Gothic", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -15,6 +16,29 @@
     user-select: none;
     -webkit-touch-callout: none;
     overscroll-behavior: none;
+  }
+
+  [data-mzansi-theme="dark"] #mzansi-app-shell {
+    background-color: #0B0F14 !important;
+  }
+  [data-mzansi-theme="dark"] #lifeLog,
+  [data-mzansi-theme="dark"] #lifeLog .lifelog-entry,
+  [data-mzansi-theme="dark"] #lifeLog > div {
+    background-color: #111827 !important;
+  }
+  [data-mzansi-theme="dark"] #lifeLog .text-\[\#0B5FA5\] {
+    color: #2EA8FF !important;
+  }
+  [data-mzansi-theme="dark"] #lifeLog p.lifelog-entry {
+    color: #D1D5DB !important;
+  }
+  [data-mzansi-theme="mzansi"] header,
+  [data-mzansi-theme="mzansi"] nav {
+    background-color: #007A4D !important;
+    border-color: #FFB612 !important;
+  }
+  [data-mzansi-theme="mzansi"] #lifeLog .text-\[\#0B5FA5\] {
+    color: #007A4D !important;
   }
 
   input, textarea, select, [contenteditable="true"] {
@@ -133,14 +157,34 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
+/* Life Log anti-ghosting normal scroll rules */
+.lifelog-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-anchor: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: auto;
+  background-color: #FFFFFF;
+}
+.lifelog-entry {
+  position: static;
+  background-color: #FFFFFF;
+  transform: none;
+  animation: none;
+  backdrop-filter: none;
+  text-shadow: none;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 @keyframes choiceSlideUp {
   0% {
     opacity: 0;
-    transform: translateY(32px) scale(0.95);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -160,11 +204,118 @@
 }
 
 .animate-choice-slide-up {
-  animation: choiceSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: choiceSlideUp 180ms ease-out;
 }
 
 .animate-choice-pop-out {
   animation: choicePopOut 180ms ease-out forwards;
+}
+
+/* Global anti-overlap modal design system tokens */
+:root {
+  --mz-bg: #0F1115;
+  --mz-card: #1A1D24;
+  --mz-border: #2A2E38;
+  --mz-muted: #9AA3B2;
+  --mz-accent-green: #22C55E;
+  --mz-accent-red: #EF4444;
+  --mz-accent-purple: #A855F7;
+  --mz-accent-blue: #3B82F6;
+}
+
+.mz-modal-scroll {
+  position: relative;
+  z-index: 0;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  background-color: #0F1115;
+  padding: 16px;
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+
+.mz-modal-scroll > * {
+  flex-shrink: 0;
+}
+
+.mz-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 12px;
+  width: 100%;
+}
+
+.list-item {
+  position: relative;
+  flex-shrink: 0;
+  height: auto;
+  min-height: fit-content;
+  background-color: #1A1D24;
+  contain: layout;
+  transform: none;
+  will-change: auto;
+}
+
+.mz-card {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  height: auto;
+  min-height: fit-content;
+  margin: 0 0 12px 0;
+  padding: 16px;
+  background-color: #1A1D24;
+  border: 1px solid #2A2E38;
+  border-radius: 16px;
+  contain: layout;
+  transform: none;
+  will-change: auto;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  line-height: 1.4;
+}
+
+.mz-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: fit-content;
+  margin: 0 0 10px 0;
+  padding: 16px;
+  background-color: #1A1D24;
+  border: 1px solid #2A2E38;
+  border-radius: 14px;
+  contain: layout;
+  transform: none;
+  will-change: auto;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  line-height: 1.4;
+}
+
+.mz-list > .mz-row,
+.mz-list > .mz-card,
+.mz-list > .list-item {
+  margin-bottom: 0;
+}
+
+/* Force all fixed dialog cards to avoid stuck GPU transform/blur jitter on mobile */
+[role="dialog"] > div {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  overflow-x: hidden;
+  transform: none;
 }
 
 @keyframes newsSlideDown {

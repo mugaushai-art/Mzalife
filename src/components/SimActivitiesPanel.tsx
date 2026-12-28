@@ -4,10 +4,14 @@ import {
   formatRand,
   getCareerAvatarEmoji,
   getCareerOfficeMeta,
+  getFieldProgress,
   getLivingPlace,
   getSchoolGradesInfo,
   getWeaponById,
+  isFieldQualified,
   OfficeKind,
+  QUALIFICATION_FIELDS,
+  QualificationFieldId,
   resolveCareerWorldId,
   SA_ACHIEVEMENTS,
   SA_ACTIVITIES,
@@ -16,6 +20,7 @@ import {
   STORY_ACTIVITIES,
 } from '../game/mylife';
 import type { SocietyCategoryId } from '../game/livingSocietyTypes';
+import { getVisibleActivityOffices } from '../game/personalityAndOffices';
 import type { RealWorldHubKind } from './RealWorldHubModals';
 
 interface SimActivitiesPanelProps {
@@ -41,6 +46,7 @@ interface SimActivitiesPanelProps {
   onOpenLocations: () => void;
   onOpenAchievements: () => void;
   onOpenLivingSociety: (category?: SocietyCategoryId | 'RECOMMENDED') => void;
+  onOpenFarming?: () => void;
   onOpenRealWorldHub?: (kind: RealWorldHubKind) => void;
   onOpenOffice?: (office: OfficeKind | 'career') => void;
   onOpenMovieStories?: () => void;
@@ -48,6 +54,10 @@ interface SimActivitiesPanelProps {
   onOpenTuckShop?: () => void;
   onStartRehab?: () => void;
   onAttendNA?: () => void;
+  onLockedActivity?: (title: string, unlockAge: number) => void;
+  onOpenStudyField?: (field: QualificationFieldId) => void;
+  onPracticeMagic?: () => void;
+  onOpenEyeExam?: () => void;
 }
 
 export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
@@ -73,6 +83,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
   onOpenLocations,
   onOpenAchievements,
   onOpenLivingSociety,
+  onOpenFarming,
   onOpenRealWorldHub,
   onOpenOffice,
   onOpenMovieStories,
@@ -80,6 +91,10 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
   onOpenTuckShop,
   onStartRehab,
   onAttendNA,
+  onLockedActivity,
+  onOpenStudyField,
+  onPracticeMagic,
+  onOpenEyeExam,
 }) => {
   const [surrenderConfirmOpen, setSurrenderConfirmOpen] = React.useState(false);
 
@@ -384,7 +399,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
   void isBlack;
 
   const renderSectionHeader = (label: string) => (
-    <div className="bg-[#F3F4F6] h-[28px] px-3 py-[6px] text-[12px] leading-[16px] font-bold text-[#6B7280] uppercase tracking-[0.5px] truncate border-b border-[#E5E7EB]">
+    <div className="bg-[#F3F4F6] min-h-[32px] px-4 py-2 text-[12px] leading-[16px] font-bold text-[#6B7280] uppercase tracking-[0.5px] whitespace-normal break-words border-b border-[#E5E7EB]">
       {label}
     </div>
   );
@@ -400,16 +415,16 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
     onClick: () => void;
   }) => {
     const isLocked = Boolean(opts.locked);
-    const isDisabled = Boolean(opts.disabled) || isLocked;
+    const isDisabled = Boolean(opts.disabled) && !isLocked;
     return (
       <button
         key={opts.key}
         type="button"
         disabled={isDisabled}
         onClick={opts.onClick}
-        className={`w-full h-[56px] px-3 py-[10px] border-b border-[#E5E7EB] flex items-center gap-3 text-left transition-colors ${
+        className={`w-full min-h-[64px] h-auto px-4 py-3 border-b border-[#E5E7EB] flex items-center gap-3 text-left transition-colors ${
           isLocked
-            ? 'bg-[#F9FAFB] cursor-not-allowed'
+            ? 'bg-[#F9FAFB] opacity-80 active:bg-[#F3F4F6]'
             : isDisabled
             ? 'bg-[#FFFFFF] opacity-55 cursor-not-allowed'
             : 'bg-[#FFFFFF] active:bg-[#EFF6FF]'
@@ -417,7 +432,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
       >
         <span
           aria-hidden="true"
-          className={`w-[32px] h-[32px] shrink-0 flex items-center justify-center text-[22px] leading-none ${
+          className={`w-[40px] h-[40px] rounded-[12px] bg-[#F3F4F6] shrink-0 flex items-center justify-center text-[22px] leading-none ${
             isLocked ? 'grayscale opacity-60' : ''
           }`}
         >
@@ -425,20 +440,20 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
         </span>
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <div
-            className={`text-[15px] leading-[19px] font-bold truncate ${
+            className={`text-[15px] leading-[1.35] font-semibold whitespace-normal break-words ${
               isLocked ? 'text-[#9CA3AF]' : 'text-[#111827]'
             }`}
           >
             {opts.title}
           </div>
           {opts.subtitle ? (
-            <div className="text-[12px] leading-[15px] text-[#6B7280] truncate mt-[1px]">
+            <div className="text-[13px] leading-[1.4] text-[#6B7280] whitespace-normal break-words mt-0.5">
               {opts.subtitle}
             </div>
           ) : null}
         </div>
         {isLocked ? (
-          <span aria-hidden="true" className="text-[14px] shrink-0 text-[#9CA3AF]">
+          <span aria-hidden="true" className="text-[15px] shrink-0 text-[#9CA3AF]">
             🔒
           </span>
         ) : opts.premium ? (
@@ -451,7 +466,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
         ) : (
           <span
             aria-hidden="true"
-            className="text-[16px] leading-none font-normal shrink-0 text-[#9CA3AF]"
+            className="text-[18px] leading-none font-normal shrink-0 text-[#9CA3AF]"
           >
             &gt;
           </span>
@@ -472,7 +487,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#FFFFFF] text-[#111827] overflow-hidden">
-      <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#FFFFFF] [-webkit-overflow-scrolling:touch]">
+      <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#FFFFFF] pb-6 [-webkit-overflow-scrolling:touch]">
         {sim.prison?.inPrison &&
           renderRow({
             key: 'prison_cell_active',
@@ -510,7 +525,10 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
             emoji: shortcut.emoji,
             title: shortcut.label,
             disabled: !sim.alive,
-            onClick: () => onOpenLivingSociety(shortcut.cat),
+            onClick: () =>
+              shortcut.cat === 'AGRICULTURE' && onOpenFarming
+                ? onOpenFarming()
+                : onOpenLivingSociety(shortcut.cat),
           })
         )}
 
@@ -539,100 +557,172 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
           </>
         )}
 
-        {/* 5 INTERACTIVE OFFICES AROUND TOWN */}
-        {onOpenOffice && (
-          <>
-            {renderSectionHeader('Visit an Office')}
-            {resolveCareerWorldId(sim) &&
-              (() => {
-                const cMeta = getCareerOfficeMeta(sim);
-                const cEmoji = getCareerAvatarEmoji(cMeta.worldId, Boolean(sim.prison?.inPrison));
-                return renderRow({
-                  key: 'career_office_dynamic',
-                  emoji: cEmoji || '🏢',
-                  title: cMeta.doorLabel,
-                  subtitle: `${cMeta.npcName} · ${cMeta.roleTitle}`,
-                  disabled: !sim.alive,
-                  onClick: () => onOpenOffice('career'),
-                });
-              })()}
-            {(
-              [
-                {
-                  id: 'boss' as OfficeKind,
-                  emoji: '💼',
-                  title: 'Enter Boss Office',
-                  sub: 'Mr. Van Wyk · Raises & Promotions',
-                },
-                {
-                  id: 'bank' as OfficeKind,
-                  emoji: '🏦',
-                  title: 'Enter Bank Office',
-                  sub: 'Mrs. Naidoo · Loans & Savings',
-                },
-                {
-                  id: 'principal' as OfficeKind,
-                  emoji: '🏫',
-                  title: "Enter Principal's Office",
-                  sub: 'Mr. Dlamini · School Matters',
-                },
-                {
-                  id: 'clinic' as OfficeKind,
-                  emoji: '🏥',
-                  title: 'Enter Clinic Office',
-                  sub: 'Nurse Zanele · Treatment & Meds',
-                },
-                {
-                  id: 'police' as OfficeKind,
-                  emoji: '🚓',
-                  title: 'Enter Police Station Office',
-                  sub: 'Officer Petersen · Fines & Reports',
-                },
-              ] as const
-            ).map((off) =>
-              renderRow({
-                key: `office_${off.id}`,
-                emoji: off.emoji,
-                title: off.title,
-                subtitle: off.sub,
-                disabled: !sim.alive,
-                onClick: () => onOpenOffice(off.id),
-              })
-            )}
-          </>
-        )}
+        {/* 5 INTERACTIVE OFFICES AROUND TOWN (AGE & LIFE-STAGE GATED) */}
+        {onOpenOffice &&
+          (() => {
+            const visibleOffices = getVisibleActivityOffices(sim);
+            const showCareerOffice = Boolean(resolveCareerWorldId(sim));
+            if (!showCareerOffice && visibleOffices.length === 0) return null;
+            return (
+              <>
+                {renderSectionHeader('Visit an Office')}
+                {showCareerOffice &&
+                  (() => {
+                    const cMeta = getCareerOfficeMeta(sim);
+                    const cEmoji = getCareerAvatarEmoji(
+                      cMeta.worldId,
+                      Boolean(sim.prison?.inPrison)
+                    );
+                    return renderRow({
+                      key: 'career_office_dynamic',
+                      emoji: cEmoji || '🏢',
+                      title: cMeta.doorLabel,
+                      subtitle: `${cMeta.npcName} · ${cMeta.roleTitle}`,
+                      disabled: !sim.alive,
+                      onClick: () => onOpenOffice('career'),
+                    });
+                  })()}
+                {visibleOffices.map((off) =>
+                  renderRow({
+                    key: off.key,
+                    emoji: off.emoji,
+                    title: off.title,
+                    subtitle: off.sub,
+                    disabled: !sim.alive,
+                    onClick: () => onOpenOffice(off.id),
+                  })
+                )}
+              </>
+            );
+          })()}
 
         {/* COURSES, CINEMA, HOTELS, CASINO, FOOTBALL, RACING */}
         {renderSectionHeader('Courses, Entertainment, Casino & Football')}
         {lifestyleHubButtons.map((item) => {
           const lockedByAge = sim.age < item.minAge;
-          const disabled = !sim.alive || lockedByAge || Boolean(sim.prison?.inPrison);
+          const disabled = !sim.alive || Boolean(sim.prison?.inPrison);
           return renderRow({
             key: item.id,
             emoji: item.emoji,
             title: item.title,
-            subtitle: lockedByAge ? `Unlocks at Age ${item.minAge}+` : item.subtitle,
+            subtitle: lockedByAge ? `🔒 Locked - Age ${item.minAge}` : item.subtitle,
             disabled,
             locked: lockedByAge,
             premium: item.premium,
-            onClick: item.onClick,
+            onClick: () => {
+              if (lockedByAge && onLockedActivity) {
+                onLockedActivity(item.title, item.minAge);
+                return;
+              }
+              if (!lockedByAge) item.onClick();
+            },
           });
         })}
+
+        {/* STUDY TO QUALIFY — INLINE UNDER EXISTING COURSES SECTION */}
+        {onOpenStudyField && (
+          <>
+            {renderSectionHeader('Study to Qualify')}
+            {(
+              [
+                'Learners',
+                'Finance',
+                'Business',
+                'Electrician',
+                'Plumbing',
+                'IT',
+                'Culinary',
+                'Mechanic',
+                'Medicine',
+                'Nursing',
+                'Teaching',
+                'Law',
+                'Engineering',
+                'Accounting',
+                'Policing',
+                'Executive',
+              ] as QualificationFieldId[]
+            ).map((fid) => {
+              const fdef = QUALIFICATION_FIELDS[fid];
+              const ageLocked = sim.age < fdef.unlockAge;
+              const qualified = isFieldQualified(sim, fid);
+              const pct = getFieldProgress(sim, fid);
+              const sub = ageLocked
+                ? `🔒 Locked - Age ${fdef.unlockAge}`
+                : qualified
+                ? `✅ Qualified — ${fdef.exampleRole}`
+                : pct >= 100
+                ? `🎓 Ready for Final Exam (${fdef.shortLabel})`
+                : `📚 Study to Qualify - ${fdef.shortLabel} ${pct}%`;
+              return renderRow({
+                key: `study_field_${fid}`,
+                emoji: qualified ? '✅' : ageLocked ? '🔒' : '📚',
+                title: fdef.label,
+                subtitle: sub,
+                locked: ageLocked,
+                disabled: !sim.alive || Boolean(sim.prison?.inPrison),
+                onClick: () => {
+                  if (ageLocked && onLockedActivity) {
+                    onLockedActivity(fdef.label, fdef.unlockAge);
+                    return;
+                  }
+                  onOpenStudyField(fid);
+                },
+              });
+            })}
+            {onOpenEyeExam &&
+              renderRow({
+                key: 'act_eye_exam',
+                emoji: '👓',
+                title: 'Optometrist / Eye Exam',
+                subtitle: sim.wearsGlasses
+                  ? 'Wearing glasses · Check your vision'
+                  : 'Test your eyesight (5-second mini-game)',
+                locked: sim.age < 6,
+                disabled: !sim.alive || Boolean(sim.prison?.inPrison),
+                onClick: () => {
+                  if (sim.age < 6 && onLockedActivity) {
+                    onLockedActivity('Optometrist / Eye Exam', 6);
+                    return;
+                  }
+                  onOpenEyeExam();
+                },
+              })}
+            {onPracticeMagic &&
+              renderRow({
+                key: 'act_magic_lessons',
+                emoji: sim.magicLessonsUnlocked ? '🪄' : '🔒',
+                title: 'Magic Lessons (Mind & Body)',
+                subtitle: sim.magicLessonsUnlocked
+                  ? `Magic Skill: ${sim.magicSkill ?? 0}% · Practice once per year`
+                  : 'Locked — watch for a strange wooden sign in the woods',
+                locked: !sim.magicLessonsUnlocked,
+                disabled: !sim.alive || Boolean(sim.prison?.inPrison),
+                onClick: () => onPracticeMagic(),
+              })}
+          </>
+        )}
 
         {/* FIGHTING, WEAPONS, GANGS, DRUGS, ROBBERY, DATING DRAMA */}
         {renderSectionHeader('Fighting, Gangs, Weapons, Crime & Street Life')}
         {streetButtons.map((item) => {
           const lockedByAge = sim.age < item.minAge;
-          const disabled = !sim.alive || lockedByAge || Boolean(sim.prison?.inPrison);
+          const disabled = !sim.alive || Boolean(sim.prison?.inPrison);
           return renderRow({
             key: item.id,
             emoji: item.emoji,
             title: item.title,
-            subtitle: lockedByAge ? `Unlocks at Age ${item.minAge}+` : item.subtitle,
+            subtitle: lockedByAge ? `🔒 Locked - Age ${item.minAge}` : item.subtitle,
             disabled,
             locked: lockedByAge,
             premium: item.premium,
-            onClick: item.onClick,
+            onClick: () => {
+              if (lockedByAge && onLockedActivity) {
+                onLockedActivity(item.title, item.minAge);
+                return;
+              }
+              if (!lockedByAge) item.onClick();
+            },
           });
         })}
 
@@ -647,15 +737,15 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
           <>
             {renderSectionHeader('Status')}
             {(smokingPct > 0 || alcoholPct > 0 || drugPct > 0 || gamblingPct > 0) && (
-              <div className="w-full h-[56px] px-3 py-[10px] border-b border-[#E5E7EB] bg-[#FFFFFF] flex items-center gap-3">
-                <span aria-hidden="true" className="w-[32px] h-[32px] shrink-0 flex items-center justify-center text-[22px] leading-none">
+              <div className="w-full min-h-[64px] h-auto px-4 py-3 border-b border-[#E5E7EB] bg-[#FFFFFF] flex items-center gap-3">
+                <span aria-hidden="true" className="w-[40px] h-[40px] rounded-[12px] bg-[#F3F4F6] shrink-0 flex items-center justify-center text-[22px] leading-none">
                   🚬
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[15px] leading-[19px] font-bold text-[#111827] truncate">
+                  <div className="text-[15px] leading-[1.35] font-semibold text-[#111827] whitespace-normal break-words">
                     Addictions
                   </div>
-                  <div className="text-[12px] leading-[15px] text-[#6B7280] truncate mt-[1px]">
+                  <div className="text-[13px] leading-[1.4] text-[#6B7280] whitespace-normal break-words mt-0.5">
                     {[
                       `Smoking ${smokingPct}%`,
                       alcoholPct > 0 ? `Drinking ${alcoholPct}%` : null,
@@ -669,20 +759,20 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
               </div>
             )}
             {((sim.age >= 6 && sim.age <= 18) || gradeInfo.droppedOut || sim.hasBursary) && (
-              <div className="w-full h-[56px] px-3 py-[10px] border-b border-[#E5E7EB] bg-[#FFFFFF] flex items-center gap-3">
-                <span aria-hidden="true" className="w-[32px] h-[32px] shrink-0 flex items-center justify-center text-[22px] leading-none">
+              <div className="w-full min-h-[64px] h-auto px-4 py-3 border-b border-[#E5E7EB] bg-[#FFFFFF] flex items-center gap-3">
+                <span aria-hidden="true" className="w-[40px] h-[40px] rounded-[12px] bg-[#F3F4F6] shrink-0 flex items-center justify-center text-[22px] leading-none">
                   📚
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[15px] leading-[19px] font-bold text-[#111827] truncate">
+                  <div className="text-[15px] leading-[1.35] font-semibold text-[#111827] whitespace-normal break-words">
                     School Grades: {gradeInfo.label}
                   </div>
                   {sim.hasBursary ? (
-                    <div className="text-[12px] leading-[15px] text-[#6B7280] truncate mt-[1px]">
+                    <div className="text-[13px] leading-[1.4] text-[#6B7280] whitespace-normal break-words mt-0.5">
                       🎓 Bursary Scholarship Active (+R15,000 at Matric!)
                     </div>
                   ) : gradeInfo.riskOfDropOut ? (
-                    <div className="text-[12px] leading-[15px] text-[#6B7280] truncate mt-[1px]">
+                    <div className="text-[13px] leading-[1.4] text-[#6B7280] whitespace-normal break-words mt-0.5">
                       ⚠️ At risk of dropping out
                     </div>
                   ) : null}
@@ -696,15 +786,21 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
         {renderSectionHeader('SA Lifestyle Activities (50 Stories Each)')}
         {STORY_ACTIVITIES.map((storyAct) => {
           const lockedByAge = sim.age < storyAct.minAge;
-          const disabled = !sim.alive || lockedByAge;
+          const disabled = !sim.alive;
           return renderRow({
             key: storyAct.id,
             emoji: storyAct.emoji,
             title: storyAct.name,
-            subtitle: lockedByAge ? `Unlocks at Age ${storyAct.minAge}` : storyAct.subtitle,
+            subtitle: lockedByAge ? `🔒 Locked - Age ${storyAct.minAge}` : storyAct.subtitle,
             disabled,
             locked: lockedByAge,
-            onClick: () => onTriggerStoryActivity(storyAct.id),
+            onClick: () => {
+              if (lockedByAge && onLockedActivity) {
+                onLockedActivity(storyAct.name, storyAct.minAge);
+                return;
+              }
+              if (!lockedByAge) onTriggerStoryActivity(storyAct.id);
+            },
           });
         })}
 
@@ -712,17 +808,23 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
         {renderSectionHeader('Quick Actions')}
         {SA_ACTIVITIES.map((act) => {
           const lockedByAge = Boolean(act.minAge && sim.age < act.minAge);
-          const disabled = !sim.alive || lockedByAge;
+          const disabled = !sim.alive;
           const { emoji, label } = splitQuickEmoji(act.name);
           const costTag = act.cost === 0 ? 'Free' : formatRand(act.cost);
           return renderRow({
             key: act.id,
             emoji,
             title: label,
-            subtitle: lockedByAge ? `Unlocks at Age ${act.minAge}` : `${costTag} · ${act.subtitle}`,
+            subtitle: lockedByAge ? `🔒 Locked - Age ${act.minAge}` : `${costTag} · ${act.subtitle}`,
             disabled,
             locked: lockedByAge,
-            onClick: () => onRunActivity(act),
+            onClick: () => {
+              if (lockedByAge && act.minAge && onLockedActivity) {
+                onLockedActivity(label, act.minAge);
+                return;
+              }
+              if (!lockedByAge) onRunActivity(act);
+            },
           });
         })}
       </main>

@@ -18,7 +18,10 @@ interface EducationModalProps {
     major?: string
   ) => { ok: boolean; msg: string };
   onOpenSaCourses?: () => void;
+  onOpenUniversityApply?: () => void;
   onOpenCampusEnrollment?: () => void;
+  onOpenSchoolMenu?: (title: 'SCHOOL' | 'UNIVERSITY' | 'COLLEGE') => void;
+  onDropOutEnrolled?: () => void;
   onClose: () => void;
 }
 
@@ -26,7 +29,10 @@ export const EducationModal: React.FC<EducationModalProps> = ({
   sim,
   onEnrollSchool,
   onOpenSaCourses,
+  onOpenUniversityApply,
   onOpenCampusEnrollment,
+  onOpenSchoolMenu,
+  onDropOutEnrolled,
   onClose,
 }) => {
   const [universityMajorsOpen, setUniversityMajorsOpen] = useState(false);
@@ -34,6 +40,8 @@ export const EducationModal: React.FC<EducationModalProps> = ({
     school: BitlifeEducationSchoolDef;
     major?: string;
   } | null>(null);
+  const [activeEnrolledSchool, setActiveEnrolledSchool] =
+    useState<BitlifeEducationSchoolDef | null>(null);
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
   const playerEmoji = getPersonEmoji(sim.playerRace, sim.gender, sim.appearance?.skinTone);
@@ -53,20 +61,33 @@ export const EducationModal: React.FC<EducationModalProps> = ({
     : 'Unemployed';
 
   const completedHigherEd = new Set(sim.completedHigherEd ?? []);
+  const droppedHigherEd = new Set(sim.droppedOutHigherEd ?? []);
 
   const handleRowClick = (school: BitlifeEducationSchoolDef) => {
+    // If actively studying University, open the SCHOOL menu directly (never enroll again)
+    if (sim.isStudying && sim.enrolledSchoolId === school.id) {
+      if (school.id === 'university' && onOpenSchoolMenu) {
+        onOpenSchoolMenu('SCHOOL');
+        return;
+      }
+      setActiveEnrolledSchool(school);
+      return;
+    }
     if (school.id === 'community_college' && sim.completedCommunityCollege) {
       return;
     }
-    if (school.id === 'university' && sim.universityDegree) {
-      return;
-    }
     if (school.requiresUniversity && completedHigherEd.has(school.id)) {
-      setAlertMessage(`You already enrolled in ${school.title}!`);
+      setAlertMessage(`You already completed ${school.title}!`);
       return;
     }
     if (school.id === 'university') {
-      setUniversityMajorsOpen(true);
+      if (onOpenUniversityApply) {
+        onOpenUniversityApply();
+      } else if (onOpenSaCourses) {
+        onOpenSaCourses();
+      } else {
+        setUniversityMajorsOpen(true);
+      }
       return;
     }
     if (school.requiresUniversity && !sim.universityDegree) {
@@ -191,72 +212,50 @@ export const EducationModal: React.FC<EducationModalProps> = ({
             </div>
           ) : (
             <>
-              {onOpenCampusEnrollment && sim.age >= 18 && !sim.collegeState && !sim.universityDegree && (
-                <div className="px-4 py-3 bg-[#1A2234] border-b border-white/15 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-black text-[#4CC9F0]">
-                      🎓 Interactive Campus Life (Uni / College)
-                    </div>
-                    <div className="text-[11px] text-white/70 truncate">
-                      Enrol with 6 classmates, study, party, cheat &amp; graduate!
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenCampusEnrollment}
-                    className="shrink-0 px-3 py-2 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-[11px] font-black uppercase"
-                  >
-                    JOIN
-                  </button>
-                </div>
-              )}
-              {onOpenSaCourses && (
-                <div className="px-4 py-3 bg-[#142033] border-b border-white/15 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-black text-[#22C55E]">
-                      📚 100 SA Qualifications (HC · Dip · Bach · Hons · MSc · PhD)
-                    </div>
-                    <div className="text-[11px] text-white/70 truncate">
-                      Strict NQF progression unlocking 100+ careers &amp; political offices · Earned:{' '}
-                      {(sim.completedQualifications ?? []).length}/100
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenSaCourses}
-                    className="shrink-0 px-3 py-2 rounded-xl bg-[#22C55E] hover:bg-[#4ADE80] text-black text-[11px] font-black uppercase"
-                  >
-                    BROWSE 100
-                  </button>
-                </div>
-              )}
-
               <div className="divide-y divide-white/15 border-b border-white/15">
                 {BITLIFE_EDUCATION_SCHOOLS.map((school) => {
+                  const isStudyingHere = Boolean(
+                    sim.isStudying && sim.enrolledSchoolId === school.id
+                  );
                   const isFinishedCC =
                     school.id === 'community_college' && Boolean(sim.completedCommunityCollege);
-                  const isFinishedUni =
-                    school.id === 'university' && Boolean(sim.universityDegree);
                   const isFinishedHigher =
                     school.requiresUniversity && completedHigherEd.has(school.id);
-                  const isGreyedOut = isFinishedCC || isFinishedUni || isFinishedHigher;
+                  const isDroppedHere = droppedHigherEd.has(school.id);
+                  // University must NEVER lock or grey out after graduating
+                  const isGreyedOut =
+                    school.id === 'university' || isStudyingHere
+                      ? false
+                      : isFinishedCC || isFinishedHigher;
 
-                  const subtitleText = isFinishedCC
+                  const subtitleText = isStudyingHere
+                    ? `Studying · Year ${sim.enrolledYear ?? 1} of ${sim.enrolledTotalYears ?? school.years} — Tap for School Life`
+                    : school.id === 'university'
+                    ? sim.universityDegree
+                      ? `Graduated (${sim.universityDegree}) - Tap to study another degree or view jobs`
+                      : 'Study a degree / See 100 qualifications & jobs'
+                    : school.id === 'dental_school'
+                    ? isFinishedHigher
+                      ? 'Completed'
+                      : isDroppedHere
+                      ? 'Dropped out · Tap to re-enrol'
+                      : 'Study to be a dentist'
+                    : isFinishedCC
                     ? 'Completed Community College'
-                    : isFinishedUni
-                    ? `Graduated (${sim.universityDegree})`
                     : isFinishedHigher
-                    ? `Enrolled / Completed`
+                    ? 'Completed'
+                    : isDroppedHere
+                    ? 'Dropped out · Tap to re-enrol'
                     : school.subtitle;
 
                   return (
                     <button
                       key={school.id}
                       type="button"
-                      disabled={isFinishedCC || isFinishedUni}
+                      disabled={isFinishedCC}
                       onClick={() => handleRowClick(school)}
                       className={`w-full text-left px-4 py-3.5 flex items-center gap-3 transition-colors ${
-                        isFinishedCC || isFinishedUni
+                        isFinishedCC
                           ? 'opacity-60 cursor-default'
                           : 'hover:bg-white/[0.04] active:bg-white/[0.08]'
                       }`}
@@ -294,22 +293,6 @@ export const EducationModal: React.FC<EducationModalProps> = ({
                   );
                 })}
               </div>
-
-              {onOpenSaCourses && (
-                <div className="p-4 flex items-center justify-between gap-2 text-xs text-white/60">
-                  <span>
-                    Matric: <strong className="text-white/85">{sim.matricTier}</strong>
-                    {sim.universityDegree ? ` · Degree: ${sim.universityDegree}` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onOpenSaCourses}
-                    className="px-3 py-1.5 rounded-full border border-white/25 text-white/85 hover:bg-white hover:text-black font-bold transition-colors"
-                  >
-                    100 Qualifications
-                  </button>
-                </div>
-              )}
             </>
           )}
         </main>
@@ -338,7 +321,7 @@ export const EducationModal: React.FC<EducationModalProps> = ({
                 ?
               </h3>
               <p className="text-xs text-white/80 leading-relaxed">
-                Cost: <strong className="text-[#22C55E]">{formatRand(confirmTarget.school.cost)}</strong>
+                Cost: <strong className="text-[#22C55E]">{formatRand(confirmTarget.school.cost)}/year</strong>
                 , Years: <strong>{confirmTarget.school.years}</strong>, Requires:{' '}
                 <strong>{confirmTarget.school.requiresLabel}</strong>
               </p>
@@ -357,6 +340,64 @@ export const EducationModal: React.FC<EducationModalProps> = ({
                 className="min-h-[44px] rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-black tracking-wide uppercase"
               >
                 ENROLL
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACTIVELY ENROLLED POP-UP: Year X of Y -> [Open School Life] [Drop Out] */}
+      {activeEnrolledSchool && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeEnrolledSchool.title}
+          onClick={() => setActiveEnrolledSchool(null)}
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[340px] rounded-2xl bg-[#1A1D24] border border-white/20 p-5 text-white shadow-2xl space-y-4 text-center"
+          >
+            <div className="text-4xl leading-none">{activeEnrolledSchool.emoji}</div>
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-[#4CC9F0]">
+                {sim.enrolledSchool || activeEnrolledSchool.title}
+              </h3>
+              <p className="text-sm font-bold text-white">
+                You are in Year {sim.enrolledYear ?? 1} of{' '}
+                {sim.enrolledTotalYears ?? activeEnrolledSchool.years}
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const title =
+                    activeEnrolledSchool.id === 'community_college' ? 'COLLEGE' : 'UNIVERSITY';
+                  setActiveEnrolledSchool(null);
+                  if (onOpenSchoolMenu) onOpenSchoolMenu(title);
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-[#1e40ff] hover:bg-[#1d4ed8] text-white text-xs font-black tracking-wide uppercase"
+              >
+                Open School Life
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveEnrolledSchool(null);
+                  if (onDropOutEnrolled) onDropOutEnrolled();
+                }}
+                className="w-full min-h-[42px] rounded-xl bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-black tracking-wide uppercase"
+              >
+                Drop Out
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveEnrolledSchool(null)}
+                className="w-full min-h-[38px] rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+              >
+                Close
               </button>
             </div>
           </div>

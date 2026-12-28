@@ -113,9 +113,9 @@ export const EmbezzleModal: React.FC<EmbezzleModalProps> = ({
           </div>
           <p className="text-[10.5px] text-white/60">
             {heat > 80
-              ? '🚨 AUDIT GUARANTEED next +5 MONTHS!'
+              ? '🚨 AUDIT GUARANTEED next +6 MONTHS!'
               : heat > 50
-              ? '⚠️ 30% chance of random SARS / FSCA audit every +5 MONTHS.'
+              ? '⚠️ 30% chance of random SARS / FSCA audit every +6 MONTHS.'
               : 'Low heat. Every skim increases Heat +12% to +45%.'}
           </p>
         </div>

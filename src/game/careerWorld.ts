@@ -3088,7 +3088,7 @@ export function performCareerOfficeAction(
       ok: true,
       headline: 'Routine Check-In',
       detail: `${activeNpcName} glanced up from files: "Already handled that this term — wait till next month!" (+1% Perf)`,
-      npcReply: `"We just met on this! Come back after +5 MONTHS."`,
+      npcReply: `"We just met on this! Come back after +6 MONTHS."`,
       tone: 'normal',
       badges: ['+1% Perf'],
       newMood: meta.defaultMood,
@@ -3258,7 +3258,13 @@ export function performCareerOfficeAction(
       npcReply = '"Outstanding work! Keep setting the standard."';
       badges.push(`+${formatR(payout)}`, '+8% Respect');
     } else if (actionId.includes('raise')) {
-      if (next.job && (next.workPerformance ?? 65) >= 68) {
+      if (next.job && next.job.sector === 'Music' && next.job.monthlySalary === 0) {
+        ok = false;
+        headline = 'Independent Artist';
+        detail = 'Independent musicians, DJs & producers earn via bookings, streams & releases — not fixed salary raises.';
+        npcReply = '"Keep dropping hits and booking shows to increase earnings!"';
+        tone = 'normal';
+      } else if (next.job && (next.workPerformance ?? 65) >= 68) {
         const inc = Math.max(800, Math.round(next.job.monthlySalary * 0.12));
         next.job.monthlySalary += inc;
         newMood = 'Happy';

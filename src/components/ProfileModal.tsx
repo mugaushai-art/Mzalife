@@ -10,6 +10,7 @@ import {
 } from '../game/traitsAndAddiction';
 import { CharacterPortrait } from './CharacterPortrait';
 import { getActiveLifestyleHeaderData } from '../game/storylineEngine';
+import { resolveEarnedAcademicInfo } from '../game/academicBursaryAndSrc';
 
 interface ProfileModalProps {
   sim: SimState;
@@ -20,6 +21,8 @@ interface ProfileModalProps {
   onViewSkills: () => void;
   onOpenFamilyTree: () => void;
   onOpenAchievements?: () => void;
+  achievementsCountOverride?: number;
+  achievementsTotalOverride?: number;
   onStartRehab: () => void;
   onAttendNA: () => void;
   onClose: () => void;
@@ -40,6 +43,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onViewSkills,
   onOpenFamilyTree,
   onOpenAchievements,
+  achievementsCountOverride,
+  achievementsTotalOverride,
   onStartRehab,
   onAttendNA,
   onClose,
@@ -59,6 +64,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const gritMeter = lifestyleHeader?.meters.find((m) => m.label.toLowerCase().includes('grit'));
   const repMeter = lifestyleHeader?.meters.find((m) => m.label.toLowerCase().includes('rep'));
   const heatMeter = lifestyleHeader?.meters.find((m) => m.label.toLowerCase().includes('heat'));
+  const academicInfo = resolveEarnedAcademicInfo(sim);
 
   const traitSummary = [
     { label: 'Addiction Proneness', val: traits.addictionProneness, emoji: '🧬' },
@@ -134,6 +140,90 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <div className="text-sm font-black text-emerald-400 tabular-nums pt-0.5">
               Net Worth: {formatRand(netWorth)}
             </div>
+          </div>
+        </div>
+
+        {/* Education, Academic Level, Degree & Qualifications */}
+        <div className="rounded-2xl bg-[#161A24] border border-white/10 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-white/60">
+              🎓 Education &amp; Qualifications
+            </div>
+            {academicInfo.nqfLevel && (
+              <span className="text-[10.5px] font-black px-2 py-0.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/35">
+                NQF Level {academicInfo.nqfLevel}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl bg-black/30 border border-white/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-white/50">Academic Level</div>
+              <div className="text-[12.5px] font-black text-white mt-0.5 leading-snug">
+                {academicInfo.academicLevel}
+              </div>
+            </div>
+            <div className="rounded-xl bg-black/30 border border-white/10 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-white/50">Primary Degree / Major</div>
+              <div className="text-[12.5px] font-black text-cyan-300 mt-0.5 leading-snug">
+                {academicInfo.primaryDegree || 'None yet'}
+              </div>
+            </div>
+          </div>
+
+          {academicInfo.disciplineLabel && (
+            <div className="text-[11px] font-semibold text-white/75">
+              📚 Field: <span className="text-white">{academicInfo.disciplineLabel}</span>
+            </div>
+          )}
+
+          {academicInfo.activeStudyLabel && (
+            <div className="rounded-xl bg-sky-500/15 border border-sky-400/35 px-3 py-2 text-[11.5px] font-bold text-sky-200 flex items-center justify-between gap-2">
+              <span className="truncate">🏛️ Studying: {academicInfo.activeStudyLabel}</span>
+              <span className="shrink-0 tabular-nums text-sky-300">
+                {Math.round(sim.enrolledGrades ?? 50)}%
+              </span>
+            </div>
+          )}
+
+          {(sim.awardedBursary || sim.srcRole) && (
+            <div className="flex flex-wrap gap-1.5">
+              {sim.awardedBursary && (
+                <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                  💸 Bursary: {sim.awardedBursary.name} ({sim.awardedBursary.shortCode})
+                </span>
+              )}
+              {sim.srcRole && (
+                <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-200 border border-indigo-400/35">
+                  🏛️ SRC {sim.srcRole}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-1.5 pt-0.5">
+            <div className="text-[10.5px] font-bold uppercase tracking-wide text-white/50">
+              Earned Qualifications ({academicInfo.qualifications.length})
+            </div>
+            {academicInfo.qualifications.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {academicInfo.qualifications.map((q) => (
+                  <span
+                    key={q.id}
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/10 text-white border border-white/15"
+                  >
+                    {q.emoji} {q.name}{' '}
+                    <span className="text-cyan-300 font-black">NQF {q.nqfLevel}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11.5px] text-white/55 italic">
+                {sim.universityDegree
+                  ? `${sim.universityDegree} (completed)`
+                  : 'No degrees or higher qualifications earned yet.'}
+              </div>
+            )}
           </div>
         </div>
 
@@ -394,7 +484,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               onClick={onOpenAchievements}
               className="col-span-2 py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold"
             >
-              🏆 Achievements ({(sim.unlockedAchievements ?? []).length})
+              🏆 Achievements (
+              {achievementsCountOverride ?? (sim.unlockedAchievements ?? []).length}
+              {achievementsTotalOverride ? `/${achievementsTotalOverride}` : ''})
             </button>
           )}
         </div>

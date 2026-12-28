@@ -4,6 +4,7 @@ import {
   BusinessListingDef,
   CarGarageDef,
   CarListingDef,
+  checkFeatureGate,
   ClothingItemDef,
   createDefaultStockPrices,
   equipClothingItem,
@@ -16,6 +17,7 @@ import {
   HouseListingDef,
   normalizeOwnedBusiness,
   OfficeKind,
+  QualificationFieldId,
   SA_CARS,
   SA_CLOTHING_LUXURY,
   SA_CLOTHING_NORMAL,
@@ -66,7 +68,15 @@ interface SimAssetsPanelProps {
   onOpenBusinessHub?: () => void;
   onOpenLedger?: () => void;
   onOpenOffice?: (office: OfficeKind) => void;
-  onOpenSocialMedia?: () => void;
+  onOpenPhone?: () => void;
+  onOpenComputer?: () => void;
+  onOpenGadgetStore?: () => void;
+  onGateBlocked?: (opts: {
+    title: string;
+    unlockAge: number;
+    field: QualificationFieldId | null;
+    reason: string;
+  }) => void;
 }
 
 const ALL_CLOTHING: ClothingItemDef[] = [...SA_CLOTHING_NORMAL, ...SA_CLOTHING_LUXURY];
@@ -128,7 +138,10 @@ export const SimAssetsPanel: React.FC<SimAssetsPanelProps> = ({
   onOpenBusinessHub,
   onOpenLedger,
   onOpenOffice,
-  onOpenSocialMedia,
+  onOpenPhone,
+  onOpenComputer,
+  onOpenGadgetStore,
+  onGateBlocked,
 }) => {
   void isBlack;
   const [screen, setScreen] = useState<AssetsScreen>('HOME');
@@ -863,11 +876,12 @@ export const SimAssetsPanel: React.FC<SimAssetsPanelProps> = ({
             key: 'banking_app',
             emoji: '🏦',
             title: 'Banking App',
-            subtitle: `7 SA Banks · Savings: ${formatRand(savingsTotal)}`,
+            subtitle: `Monthly Bank Statement · 7 SA Banks · Savings: ${formatRand(savingsTotal)}`,
             right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
             onClick: onOpenBanking,
           })}
         {onOpenOffice &&
+          sim.age >= 16 &&
           renderRow({
             key: 'bank_office',
             emoji: '🚪',
@@ -909,18 +923,45 @@ export const SimAssetsPanel: React.FC<SimAssetsPanelProps> = ({
             onClick: onOpenShopping,
           })}
 
-        {/* 3. MY SOCIAL MEDIA (deterministic from saved sim.socialApps) */}
-        {onOpenSocialMedia && (
+        {/* 3. DEVICES & GADGETS (Phone, Computer & Tech Store — Social Media, Jobs & Uni live inside) */}
+        {(onOpenPhone || onOpenComputer || onOpenGadgetStore) && (
           <>
-            {renderSectionHeader('Social Media')}
-            {renderRow({
-              key: 'my_social_media',
-              emoji: '📱',
-              title: socialSummary.handle,
-              subtitle: `${socialSummary.followers} followers · ${socialSummary.posts} posts`,
-              right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-              onClick: onOpenSocialMedia,
-            })}
+            {renderSectionHeader('Devices & Gadgets')}
+            {onOpenPhone &&
+              renderRow({
+                key: 'my_phone',
+                emoji: '📱',
+                title: sim.ownedPhone
+                  ? `${sim.ownedPhone.model} (${sim.ownedPhone.os === 'ios' ? 'iOS' : 'Android'})`
+                  : 'Smartphone (Not Owned)',
+                subtitle: sim.ownedPhone
+                  ? `Tap to open · Social Media (${socialSummary.followers} followers) & Banking`
+                  : 'Buy Android or iOS — required for Social Media',
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: onOpenPhone,
+              })}
+            {onOpenComputer &&
+              renderRow({
+                key: 'my_computer',
+                emoji: '💻',
+                title: sim.ownedComputer
+                  ? `${sim.ownedComputer.model} (${sim.ownedComputer.os === 'macos' ? 'macOS' : 'Windows'})`
+                  : 'Computer (Not Owned)',
+                subtitle: sim.ownedComputer
+                  ? 'Tap to open · Jobs, University, Bursaries & Social Media'
+                  : 'Buy macOS or Windows — required for Jobs & University',
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: onOpenComputer,
+              })}
+            {onOpenGadgetStore &&
+              renderRow({
+                key: 'tech_store',
+                emoji: '🛍️',
+                title: 'Mzansi Tech & Gadget Store',
+                subtitle: 'Buy or switch Android, iPhone, Windows & MacBook devices',
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: onOpenGadgetStore,
+              })}
           </>
         )}
 
@@ -1006,59 +1047,135 @@ export const SimAssetsPanel: React.FC<SimAssetsPanelProps> = ({
           right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
           onClick: () => setScreen('MY_BUSINESSES'),
         })}
-        {renderRow({
-          key: 'cat_buy_business',
-          emoji: '🏪',
-          title: `Buy or Build a Business (${SA_SHOPS.length})`,
-          subtitle: 'Buy Existing or Build Your Own',
-          right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-          onClick: () => setScreen('SHOPS'),
-        })}
-        {renderRow({
-          key: 'cat_cars',
-          emoji: '🚗',
-          title: `Cars (${SA_CARS.length} Vehicles)`,
-          subtitle: '4 SA Garages · Tazz & Gusheshe to Cullinan',
-          right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-          onClick: () => setScreen('GARAGES'),
-        })}
-        {renderRow({
-          key: 'cat_houses',
-          emoji: '🏠',
-          title: `Houses / Property (${SA_HOUSES.length} Homes)`,
-          subtitle: 'All 9 SA Provinces · RDP to Clifton',
-          right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-          onClick: () => setScreen('HOUSES'),
-        })}
-        {onOpenBusinessHub &&
-          renderRow({
-            key: 'cat_ventures',
-            emoji: '🏢',
-            title: 'Ventures & SA Tenders',
-            subtitle: '50 Companies · Investors · CSD',
-            right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-            onClick: onOpenBusinessHub,
-          })}
+        {(() => {
+          const bizGate = checkFeatureGate(sim, { unlockAge: 21, field: 'Business', readyLabel: '✅ Qualified - Open' });
+          const carGate = checkFeatureGate(sim, { unlockAge: 21, field: 'Learners', readyLabel: '✅ Qualified - Browse' });
+          const houseGate = checkFeatureGate(sim, { unlockAge: 25, field: null, readyLabel: '✅ Qualified - Browse' });
+          const invGate = checkFeatureGate(sim, { unlockAge: 18, field: 'Finance', readyLabel: '✅ Qualified - Invest' });
+          return (
+            <>
+              {renderRow({
+                key: 'cat_buy_business',
+                emoji: bizGate.state === 'locked_age' ? '🔒' : '🏪',
+                title: `Buy or Build a Business (${SA_SHOPS.length})`,
+                subtitle: bizGate.state === 'qualified' ? '✅ Qualified · Buy Existing or Build Your Own' : bizGate.statusText,
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: () => {
+                  if (bizGate.state !== 'qualified' && onGateBlocked) {
+                    onGateBlocked({
+                      title: 'Start Business',
+                      unlockAge: 21,
+                      field: 'Business',
+                      reason: bizGate.reasonText,
+                    });
+                    return;
+                  }
+                  setScreen('SHOPS');
+                },
+              })}
+              {renderRow({
+                key: 'cat_cars',
+                emoji: carGate.state === 'locked_age' ? '🔒' : '🚗',
+                title: `Cars (${SA_CARS.length} Vehicles)`,
+                subtitle: carGate.state === 'qualified' ? '✅ Qualified · 4 SA Garages · Tazz to Cullinan' : carGate.statusText,
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: () => {
+                  if (carGate.state !== 'qualified' && onGateBlocked) {
+                    onGateBlocked({
+                      title: 'Buy / Drive Car',
+                      unlockAge: 21,
+                      field: 'Learners',
+                      reason: carGate.reasonText,
+                    });
+                    return;
+                  }
+                  setScreen('GARAGES');
+                },
+              })}
+              {renderRow({
+                key: 'cat_houses',
+                emoji: houseGate.state === 'locked_age' ? '🔒' : '🏠',
+                title: `Houses / Property (${SA_HOUSES.length} Homes)`,
+                subtitle: houseGate.state === 'qualified' ? '✅ Qualified · All 9 SA Provinces · RDP to Clifton' : houseGate.statusText,
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: () => {
+                  if (houseGate.state !== 'qualified' && onGateBlocked) {
+                    onGateBlocked({
+                      title: 'Buy House (Bond)',
+                      unlockAge: 25,
+                      field: null,
+                      reason: houseGate.reasonText,
+                    });
+                    return;
+                  }
+                  setScreen('HOUSES');
+                },
+              })}
+              {onOpenBusinessHub &&
+                renderRow({
+                  key: 'cat_ventures',
+                  emoji: bizGate.state === 'locked_age' ? '🔒' : '🏢',
+                  title: 'Ventures & SA Tenders',
+                  subtitle: bizGate.state === 'qualified' ? '50 Companies · Investors · CSD' : bizGate.statusText,
+                  right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                  onClick: () => {
+                    if (bizGate.state !== 'qualified' && onGateBlocked) {
+                      onGateBlocked({
+                        title: 'Start Business & Tenders',
+                        unlockAge: 21,
+                        field: 'Business',
+                        reason: bizGate.reasonText,
+                      });
+                      return;
+                    }
+                    onOpenBusinessHub();
+                  },
+                })}
 
-        {/* 6. ORIGINAL INVESTMENTS (existing game systems only) */}
-        {renderSectionHeader('Investments')}
-        {renderRow({
-          key: 'orig_jse_stocks',
-          emoji: '📈',
-          title: 'JSE Stock Market',
-          subtitle: `Owned Value: ${formatRand(stockValue)} · Sasol, Capitec, MTN, Shoprite, Naspers`,
-          right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-          onClick: () => setScreen('STOCKS'),
-        })}
-        {onOpenInvestments &&
-          renderRow({
-            key: 'orig_live_markets',
-            emoji: '📊',
-            title: 'Live Markets',
-            subtitle: '240 Assets · 5s Charts',
-            right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
-            onClick: onOpenInvestments,
-          })}
+              {/* 6. ORIGINAL INVESTMENTS (existing game systems only) */}
+              {renderSectionHeader('Investments')}
+              {renderRow({
+                key: 'orig_jse_stocks',
+                emoji: invGate.state === 'locked_age' ? '🔒' : '📈',
+                title: 'JSE Stock Market',
+                subtitle: invGate.state === 'qualified' ? `Owned Value: ${formatRand(stockValue)} · Sasol, Capitec, MTN, Shoprite, Naspers` : invGate.statusText,
+                right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                onClick: () => {
+                  if (invGate.state !== 'qualified' && onGateBlocked) {
+                    onGateBlocked({
+                      title: 'Investing / Stocks',
+                      unlockAge: 18,
+                      field: 'Finance',
+                      reason: invGate.reasonText,
+                    });
+                    return;
+                  }
+                  setScreen('STOCKS');
+                },
+              })}
+              {onOpenInvestments &&
+                renderRow({
+                  key: 'orig_live_markets',
+                  emoji: invGate.state === 'locked_age' ? '🔒' : '📊',
+                  title: 'Live Markets',
+                  subtitle: invGate.state === 'qualified' ? '240 Assets · 5s Charts' : invGate.statusText,
+                  right: <span className="text-[16px] text-[#9CA3AF]">&gt;</span>,
+                  onClick: () => {
+                    if (invGate.state !== 'qualified' && onGateBlocked) {
+                      onGateBlocked({
+                        title: 'Live Markets Investing',
+                        unlockAge: 18,
+                        field: 'Finance',
+                        reason: invGate.reasonText,
+                      });
+                      return;
+                    }
+                    onOpenInvestments();
+                  },
+                })}
+            </>
+          );
+        })()}
 
         {/* 7. OCCUPATION SHORTCUT */}
         {onOpenOccupation && (

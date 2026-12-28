@@ -578,7 +578,7 @@ export function buildNewBusiness<T extends BusinessHostSim>(
   return {
     state: next,
     ok: true,
-    msg: `Started building "${cleanName}"! Takes 2 × +5 MONTHS presses to finish.`,
+    msg: `Started building "${cleanName}"! Takes 2 × +6 MONTHS presses to finish.`,
   };
 }
 
@@ -592,7 +592,7 @@ export function getSupplierQuote(
     return {
       cost: Math.round(def.wholesaleCost * inflationMult),
       stockGain: 60,
-      arrivalLabel: 'Arrives next +5 MONTHS',
+      arrivalLabel: 'Arrives next +6 MONTHS',
       note: 'Cheap bulk rate · +60% stock next turn',
     };
   }
@@ -641,7 +641,7 @@ export function orderBusinessStock<T extends BusinessHostSim>(
 
   if (supplier === 'wholesale') {
     biz.pendingWholesaleStock = Math.min(100, (biz.pendingWholesaleStock ?? 0) + quote.stockGain);
-    msg = `I placed a wholesale stock order for ${biz.customName} (-${fmtR(quote.cost)} · +${quote.stockGain}% stock arrives next +5 Months). 📦`;
+    msg = `I placed a wholesale stock order for ${biz.customName} (-${fmtR(quote.cost)} · +${quote.stockGain}% stock arrives next +6 Months). 📦`;
   } else if (supplier === 'local') {
     biz.stock = clamp((biz.stock ?? 0) + quote.stockGain);
     biz.expiredStock = false;

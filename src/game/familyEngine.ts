@@ -1,5 +1,10 @@
 import { formatAgeLabel } from './simEvents';
 import { DOMESTIC_EVENTS_CATALOG } from './familyEventsCatalog';
+import {
+  settleHouseholdPeriodBills,
+  type HouseholdSplitMode,
+} from '../core/HouseholdBillingEngine';
+import { centsToWholeRands } from '../core/TransactionEngine';
 import type {
   BehaviouralIncident,
   ChildDomesticProfile,
@@ -404,11 +409,14 @@ export function ensureFamilyLifeState<T extends FamilyHostSim>(sim: T): FamilyLi
   const existing = sim.familyLife;
   const contacts = sim.contacts ?? [];
   const partnerContact = contacts.find(
-    (c) => c.alive !== false && (c.group === 'Partner' || c.relation.toLowerCase().includes('partner') || c.relation.toLowerCase().includes('spouse') || c.relation.toLowerCase().includes('wife') || c.relation.toLowerCase().includes('husband'))
+    (c) => {
+      const rel = (c.relation ?? '').toLowerCase();
+      return c.alive !== false && (c.group === 'Partner' || rel.includes('partner') || rel.includes('spouse') || rel.includes('wife') || rel.includes('husband'));
+    }
   );
   const childContacts = contacts.filter((c) => {
     if (c.alive === false) return false;
-    const rel = c.relation.toLowerCase().trim();
+    const rel = (c.relation ?? '').toLowerCase().trim();
     if (rel.includes('friend')) return false;
     return (
       c.group === 'Kids' ||
@@ -1342,8 +1350,19 @@ export function resolveDomesticEventChoice<T extends FamilyHostSim>(
   fl.pendingDomesticEvent = null;
 
   const costRands = Math.round((choice.costCents ?? 0) / 100);
-  if (costRands > 0) next.money = Math.max(0, next.money - costRands);
-  if (choice.moneyDeltaCents) next.money = Math.max(0, next.money + Math.round(choice.moneyDeltaCents / 100));
+  if (costRands > 0) {
+    const paid = Math.min(Math.max(0, next.money), costRands);
+    next.money -= paid;
+  }
+  if (choice.moneyDeltaCents) {
+    const deltaRands = Math.round(choice.moneyDeltaCents / 100);
+    if (deltaRands >= 0) {
+      next.money += deltaRands;
+    } else {
+      const loss = Math.min(Math.max(0, next.money), Math.abs(deltaRands));
+      next.money -= loss;
+    }
+  }
   if (choice.energyDelta) fl.playerEnergy = clamp(fl.playerEnergy + choice.energyDelta);
   if (choice.playerHappinessDelta) next.stats.happiness = clamp(next.stats.happiness + choice.playerHappinessDelta);
   if (choice.playerHealthDelta) next.stats.health = clamp(next.stats.health + choice.playerHealthDelta);
@@ -1436,28 +1455,34 @@ export function resolveDomesticEventChoice<T extends FamilyHostSim>(
 }
 
 /**
- * Main turn driver — runs ONCE per +5 MONTHS step in ageUpLife().
- * Prevents double-charging via lastChargedPeriodKey.
+ * Main turn driver — runs ONCE per turn step in ageUpLife().
+ * Uses the unified SimulationClock elapsed `periodMonths` (6 mo for ages 12+, 12 mo for ages 0–11).
+ * Prevents double-charging via lastChargedPeriodKey and preserves negative cash balances.
  */
 export function processFamilyLifeTurn<T extends FamilyHostSim>(
   next: T,
-  rng: () => number = Math.random
-): void {
+  rng: () => number = Math.random,
+  periodMonths: number = 6
+): { householdBilled: boolean; playerPaidCents: number; unpaidArrearsCents: number } {
+  const safePeriodMonths = Math.max(1, Math.floor(Number.isFinite(periodMonths) ? periodMonths : 6));
   const fl = ensureFamilyLifeState(next);
   const periodKey = makePeriodKey(next.age, next.months ?? 0);
   if (fl.household.lastChargedPeriodKey === periodKey) {
     next.familyLife = fl;
-    return;
+    return { householdBilled: false, playerPaidCents: 0, unpaidArrearsCents: 0 };
   }
 
   fl.periodIndex += 1;
   fl.household.lastChargedPeriodKey = periodKey;
   fl.playerEnergy = clamp(fl.playerEnergy + 20);
   const agePrefix = formatAgeLabel(next.age, next.months ?? 0);
+  let householdBilled = false;
+  let playerPaidCentsTotal = 0;
+  let unpaidArrearsTotal = 0;
 
-  // 1. Age children by exactly 5 months
+  // 1. Age children by EXACT unified elapsed months (fixes child aging slower than parent!)
   for (const ch of fl.children) {
-    ch.ageMonths += 5;
+    ch.ageMonths += safePeriodMonths;
     ch.stage = getChildStageFromMonths(ch.ageMonths);
     ch.hunger = clamp(ch.hunger + (ch.stage === 'infant' ? 18 : 10));
     ch.hygiene = clamp(ch.hygiene - 8);
@@ -1468,10 +1493,17 @@ export function processFamilyLifeTurn<T extends FamilyHostSim>(
     ch.development.independence = clamp(ch.development.independence + 2);
   }
 
-  // 2. Partner autonomy & memory decay
+  // 2. Partner autonomy, independent balance accrual & memory decay
   const p = fl.partnerProfile;
   if (p) {
-    p.monthsTogether += 5;
+    p.monthsTogether += safePeriodMonths;
+    // Partner earns their own period income into their independent savings balance
+    const partnerEarnedThisPeriod =
+      p.employmentStatus !== 'unemployed'
+        ? Math.max(0, Math.round(p.monthlyIncomeCents)) * safePeriodMonths
+        : 0;
+    p.savingsCents = Math.max(0, Math.round(p.savingsCents ?? 0)) + partnerEarnedThisPeriod;
+
     if (p.cohabiting) {
       // Partner autonomously handles chores assigned to partner/shared
       for (const r of fl.household.responsibilities) {
@@ -1502,62 +1534,79 @@ export function processFamilyLifeTurn<T extends FamilyHostSim>(
     p.mood = computePartnerMood(p, fl.household);
   }
 
-  // 3. Household expenses (5 months charged ONCE in integer cents)
+  // 3. Authoritative Household Billing (integer cents, exact elapsed months, NO negative cash wipe!)
   if (p?.cohabiting || fl.children.some((c) => c.stage !== 'adult')) {
+    householdBilled = true;
     const monthlyMap = calculateMonthlyExpensesCents(next, fl.household, fl.children, Boolean(p?.cohabiting));
-    const total5MoCents = Object.values(monthlyMap).reduce((a, b) => a + b, 0) * 5;
+    const totalPeriodCents = Object.values(monthlyMap).reduce((a, b) => a + b, 0) * safePeriodMonths;
     const agreement = fl.household.contributionAgreement;
-    const partnerAvailableCents =
-      p?.cohabiting && p.employmentStatus !== 'unemployed' ? p.monthlyIncomeCents * 5 : 0;
+    const splitMode: HouseholdSplitMode =
+      agreement === 'negotiated' || agreement === 'shared_savings'
+        ? 'custom'
+        : (agreement as HouseholdSplitMode);
+    const partnerPeriodIncomeCents =
+      p?.cohabiting && p.employmentStatus !== 'unemployed'
+        ? Math.max(0, Math.round(p.monthlyIncomeCents)) * safePeriodMonths
+        : 0;
+    const partnerAvailableFundsCents = p?.cohabiting
+      ? Math.max(0, Math.round(p.savingsCents ?? partnerPeriodIncomeCents))
+      : 0;
 
-    let playerShareCents = total5MoCents;
-    if (agreement === 'equal' && partnerAvailableCents > 0) {
-      playerShareCents = total5MoCents - Math.min(partnerAvailableCents, Math.round(total5MoCents / 2));
-    } else if (agreement === 'income_proportional' && partnerAvailableCents > 0) {
-      const playerInc = Math.max(0, (next.job?.monthlySalary ?? 0) * 100) * 5;
-      const sumInc = playerInc + partnerAvailableCents;
-      const ratio = sumInc > 0 ? playerInc / sumInc : 1;
-      playerShareCents = Math.round(total5MoCents * ratio);
-    } else if (agreement === 'single_income') {
-      playerShareCents = total5MoCents;
+    const settled = settleHouseholdPeriodBills({
+      elapsedMonths: safePeriodMonths,
+      totalHouseholdExpensesCents: totalPeriodCents,
+      splitMode,
+      playerAvailableCashCents: Math.round(next.money * 100), // preserves negative balance!
+      playerPeriodIncomeCents: Math.max(0, Math.round((next.job?.monthlySalary ?? 0) * 100)) * safePeriodMonths,
+      partnerAvailableFundsCents,
+      partnerPeriodIncomeCents,
+      partnerCohabiting: Boolean(p?.cohabiting),
+      existingArrearsCents: fl.household.arrearsCents,
+      allowPlayerNegativeCash: false,
+    });
+
+    next.money = centsToWholeRands(settled.playerNewCashCents);
+    if (p?.cohabiting) {
+      p.savingsCents = settled.partnerRemainingFundsCents;
     }
-
-    const playerCashCents = Math.max(0, Math.round(next.money * 100));
-    const paidCents = Math.min(playerCashCents, playerShareCents);
-    const unpaidCents = Math.max(0, playerShareCents - paidCents);
-    next.money = Math.max(0, Math.round((playerCashCents - paidCents) / 100));
-    fl.household.arrearsCents += unpaidCents;
+    fl.household.arrearsCents = settled.totalArrearsAfterCents;
+    playerPaidCentsTotal = settled.playerActualPaidCents;
+    unpaidArrearsTotal = settled.unpaidShortfallCents;
 
     fl.expensesLedger.unshift({
-      id: `led_5mo_${fl.periodIndex}`,
+      id: `led_${safePeriodMonths}mo_${fl.periodIndex}`,
       periodKey,
       periodIndex: fl.periodIndex,
       category: 'groceries',
-      label: '5-Month Household Bills & Living',
-      amountCents: playerShareCents,
-      paidBy: unpaidCents > 0 ? 'arrears' : 'player',
-      description: `Total ${formatCentsRand(total5MoCents)} (${agreement.replace('_', ' ')} split). Paid ${formatCentsRand(paidCents)}${unpaidCents > 0 ? `, Arrears +${formatCentsRand(unpaidCents)}` : ''}.`,
+      label: `${safePeriodMonths}-Month Household Bills & Living`,
+      amountCents: settled.playerAssignedShareCents,
+      paidBy: settled.unpaidShortfallCents > 0 ? 'arrears' : 'player',
+      description: `Total ${formatCentsRand(totalPeriodCents)} (${agreement.replace('_', ' ')} split). Partner paid ${formatCentsRand(settled.partnerActualPaidCents)}. Player paid ${formatCentsRand(settled.playerActualPaidCents)}${settled.unpaidShortfallCents > 0 ? `, Arrears +${formatCentsRand(settled.unpaidShortfallCents)} (${settled.arrearsStage})` : ''}.`,
     });
     if (fl.expensesLedger.length > 60) fl.expensesLedger.length = 60;
 
-    if (unpaidCents > 0) {
-      fl.household.tension = clamp(fl.household.tension + 10);
+    if (settled.unpaidShortfallCents > 0) {
+      fl.household.tension = clamp(fl.household.tension + settled.relationshipTensionDelta);
       fl.household.stability = clamp(fl.household.stability - 8);
-      if (p) p.stress = clamp(p.stress + 12);
-      pushLog(next, `💸 Household arrears increased by ${formatCentsRand(unpaidCents)} (Total: ${formatCentsRand(fl.household.arrearsCents)}).`, 'bad');
+      if (p) p.stress = clamp(p.stress + settled.stressDelta);
+      pushLog(next, `💸 Household arrears increased by ${formatCentsRand(settled.unpaidShortfallCents)} (Total: ${formatCentsRand(fl.household.arrearsCents)}).`, 'bad');
     }
   }
 
-  // 4. Active child maintenance obligations when separated
+  // 4. Active child maintenance obligations when separated (preserves negative cash balance!)
   for (const m of fl.maintenanceObligations) {
     if (!m.active || m.lastChargedPeriodKey === periodKey) continue;
     m.lastChargedPeriodKey = periodKey;
-    const dueCents = m.monthlyAmountCents * 5;
-    const playerCashCents = Math.max(0, Math.round(next.money * 100));
-    const paid = Math.min(playerCashCents, dueCents);
+    const dueCents = m.monthlyAmountCents * safePeriodMonths;
+    const rawPlayerCashCents = Math.round(next.money * 100);
+    const usableCashCents = Math.max(0, rawPlayerCashCents);
+    const paid = Math.min(usableCashCents, dueCents);
     const unpaid = dueCents - paid;
-    next.money = Math.max(0, Math.round((playerCashCents - paid) / 100));
+    // Never reset pre-existing negative balance to zero!
+    next.money = centsToWholeRands(rawPlayerCashCents - paid);
     m.arrearsCents += unpaid;
+    playerPaidCentsTotal += paid;
+    unpaidArrearsTotal += unpaid;
     fl.expensesLedger.unshift({
       id: `led_maint_${m.id}_${fl.periodIndex}`,
       periodKey,
@@ -1606,4 +1655,9 @@ export function processFamilyLifeTurn<T extends FamilyHostSim>(
 
   checkAchievements(fl, agePrefix);
   next.familyLife = fl;
+  return {
+    householdBilled,
+    playerPaidCents: playerPaidCentsTotal,
+    unpaidArrearsCents: unpaidArrearsTotal,
+  };
 }

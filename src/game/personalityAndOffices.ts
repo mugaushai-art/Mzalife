@@ -534,3 +534,112 @@ export function getOfficeGreeting(office: OfficeNpcState, ctx: {
   }
   return `"State your full name and what brings you to the Police Station Office. Keep it brief."`;
 }
+
+export interface OfficeGateSimInput {
+  age: number;
+  job?: { id?: string; title?: string } | null;
+  schoolDroppedOut?: boolean;
+  matricTier?: string;
+  isStudying?: boolean;
+  enrolledSchool?: string | null;
+  collegeState?: unknown | null;
+  universityDegree?: string | null;
+  collegeDiploma?: string | null;
+  schoolProgress?: { currentGrade?: number } | null;
+}
+
+export interface VisibleActivityOffice {
+  key: string;
+  id: OfficeKind;
+  emoji: string;
+  title: string;
+  sub: string;
+}
+
+/**
+ * Pure visibility gating for the 5 offices in Activities > Visit an Office.
+ * Does not delete offices or change any office dialogue, actions, prices, or stats.
+ */
+export function getVisibleActivityOffices(sim: OfficeGateSimInput): VisibleActivityOffice[] {
+  const isInHigherEd = Boolean((sim.isStudying && sim.enrolledSchool) || sim.collegeState);
+  const finishedMatric =
+    (sim.matricTier != null && sim.matricTier !== 'NONE') ||
+    (sim.schoolProgress?.currentGrade != null && sim.schoolProgress.currentGrade >= 13) ||
+    Boolean(sim.universityDegree) ||
+    Boolean(sim.collegeDiploma);
+
+  const isEnrolledInBasicSchool =
+    sim.age >= 6 &&
+    sim.age <= 18 &&
+    !sim.schoolDroppedOut &&
+    !finishedMatric &&
+    !isInHigherEd;
+
+  const hasJob = Boolean(sim.job);
+  const rows: VisibleActivityOffice[] = [];
+
+  // 2. Boss Office — ONLY if player currently has a job AND is not a school kid
+  if (hasJob && !isEnrolledInBasicSchool) {
+    rows.push({
+      key: 'office_boss',
+      id: 'boss',
+      emoji: '💼',
+      title: 'Enter Boss Office',
+      sub: 'Mr. Van Wyk · Raises & Promotions',
+    });
+  }
+
+  // 3. Bank Office — Age 16+ only
+  if (sim.age >= 16) {
+    rows.push({
+      key: 'office_bank',
+      id: 'bank',
+      emoji: '🏦',
+      title: 'Enter Bank Office',
+      sub: 'Mrs. Naidoo · Loans & Savings',
+    });
+  }
+
+  // 1. Principal's Office (Age 6-18 & currently enrolled in primary/high school)
+  //    Replaced by Dean's Office / Lecturer Office while in university/college.
+  if (isInHigherEd) {
+    rows.push({
+      key: 'office_dean',
+      id: 'principal',
+      emoji: '🎓',
+      title: "Enter Dean's Office / Lecturer Office",
+      sub: 'Campus Administration · Academic Matters',
+    });
+  } else if (isEnrolledInBasicSchool) {
+    rows.push({
+      key: 'office_principal',
+      id: 'principal',
+      emoji: '🏫',
+      title: "Enter Principal's Office",
+      sub: 'Mr. Dlamini · School Matters',
+    });
+  }
+
+  // 4. Clinic Office — All ages
+  rows.push({
+    key: 'office_clinic',
+    id: 'clinic',
+    emoji: '🏥',
+    title: 'Enter Clinic Office',
+    sub: 'Nurse Zanele · Treatment & Meds',
+  });
+
+  // 5. Police Station Office — Age 12+ only
+  if (sim.age >= 12) {
+    rows.push({
+      key: 'office_police',
+      id: 'police',
+      emoji: '🚓',
+      title: 'Enter Police Station Office',
+      sub: 'Officer Petersen · Fines & Reports',
+    });
+  }
+
+  return rows;
+}
+

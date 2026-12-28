@@ -231,7 +231,7 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
         <div className="shrink-0 w-full p-3 rounded-[12px] bg-[#7F1D1D] border border-[#EF4444] text-[13px] text-white leading-snug break-words">
           <div className="font-bold">🏥 Prison Hospital (1 Month Left)</div>
           <p className="mt-1 text-white/90 text-[12px]">
-            Big Joe beat you up. Tap <strong>Serve Time (-5 months)</strong> to recover and return to your cell.
+            Big Joe beat you up. Tap <strong>Serve Time (-6 months)</strong> to recover and return to your cell.
           </p>
         </div>
       )}
@@ -240,7 +240,7 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
         <div className="shrink-0 w-full p-3 rounded-[12px] bg-[#78350F] border border-[#F59E0B] text-[13px] text-white leading-snug break-words">
           <div className="font-bold">🔒 Solitary Confinement (1 Month Left)</div>
           <p className="mt-1 text-amber-100 text-[12px]">
-            You are locked in the dark isolation cell. Tap <strong>Serve Time (-5 months)</strong> to finish solitary.
+            You are locked in the dark isolation cell. Tap <strong>Serve Time (-6 months)</strong> to finish solitary.
           </p>
         </div>
       )}
@@ -416,11 +416,11 @@ export const PrisonModal: React.FC<PrisonModalProps> = ({
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-bold text-white">⏳ Serve Time</div>
               <div className="text-[11.5px] text-amber-100 leading-snug break-words">
-                Advances +5 Months (-5 mo sentence · annual Parole check)
+                Advances +6 Months (-6 mo sentence · annual Parole check)
               </div>
             </div>
             <span className="text-[12px] font-bold text-amber-200 whitespace-nowrap shrink-0">
-              -5 Mo
+              -6 Mo
             </span>
           </button>
 

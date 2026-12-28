@@ -706,6 +706,10 @@ interface OccupationHubModalProps {
   onOpenJobsSector: (sector: JobSectorId | 'ALL') => void;
   onPostFreelanceAd: (gig: FreelanceGigDef, hourlyRate: number) => { msg: string };
   onUseRecruiter: () => { ok: boolean; msg: string };
+  onOpenEducation?: () => void;
+  onOpenUniversitySchoolMenu?: () => void;
+  onOpenWorkplace?: () => void;
+  onGateBlocked?: (opts: { title: string; reason: string; unlockAge: number }) => void;
   onClose: () => void;
 }
 
@@ -715,6 +719,10 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
   onOpenJobsSector,
   onPostFreelanceAd,
   onUseRecruiter,
+  onOpenEducation,
+  onOpenUniversitySchoolMenu,
+  onOpenWorkplace,
+  onGateBlocked,
   onClose,
 }) => {
   const [view, setView] = useState<'HUB' | 'FREELANCE'>(initialSubView);
@@ -747,6 +755,17 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
   ];
 
   const allSection = [
+    ...(sim.job && onOpenWorkplace
+      ? [
+          {
+            id: 'workplace_portal',
+            emoji: '🏢',
+            title: 'Workplace Portal',
+            subtitle: 'Boss, Workmates, HR Desk, Payslip, UIF, GEPF & SARS Tax',
+            onTap: onOpenWorkplace,
+          },
+        ]
+      : []),
     {
       id: 'freelance',
       emoji: '🔨',
@@ -768,28 +787,99 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
       id: 'jobs',
       emoji: '💼',
       title: 'Jobs',
-      subtitle: 'Browse all 100+ full-time South African careers',
-      onTap: () => onOpenJobsSector('ALL'),
+      subtitle:
+        sim.age < 18
+          ? `🔒 Locked - Age 18 (You are Age ${sim.age})`
+          : 'Browse all 100+ full-time South African careers',
+      locked: sim.age < 18,
+      onTap: () => {
+        if (sim.age < 18 && onGateBlocked) {
+          onGateBlocked({
+            title: 'Full-Time Jobs',
+            reason: `🔒 Unlocks at Age 18. You are Age ${sim.age}.`,
+            unlockAge: 18,
+          });
+          return;
+        }
+        onOpenJobsSector('ALL');
+      },
     },
     {
       id: 'military',
       emoji: '🎖️',
       title: 'Military',
-      subtitle: 'SANDF Defence, Police & National Security roles',
-      onTap: () => onOpenJobsSector('Public Service'),
+      subtitle:
+        sim.age < 18
+          ? `🔒 Locked - Age 18 (You are Age ${sim.age})`
+          : 'SANDF Defence, Police & National Security roles',
+      locked: sim.age < 18,
+      onTap: () => {
+        if (sim.age < 18 && onGateBlocked) {
+          onGateBlocked({
+            title: 'Military & Security',
+            reason: `🔒 Unlocks at Age 18. You are Age ${sim.age}.`,
+            unlockAge: 18,
+          });
+          return;
+        }
+        onOpenJobsSector('Public Service');
+      },
     },
     {
       id: 'part_time',
       emoji: '🍔',
       title: 'Part-Time Jobs',
-      subtitle: 'Flexible shifts for teens & young hustlers',
-      onTap: () => onOpenJobsSector('Teen & Youth'),
+      subtitle:
+        sim.age < 16
+          ? `🔒 Locked - Age 16 (You are Age ${sim.age})`
+          : 'Flexible shifts for teens & young hustlers',
+      locked: sim.age < 16,
+      onTap: () => {
+        if (sim.age < 16 && onGateBlocked) {
+          onGateBlocked({
+            title: 'Part-Time Jobs',
+            reason: `🔒 Unlocks at Age 16. You are Age ${sim.age}.`,
+            unlockAge: 16,
+          });
+          return;
+        }
+        onOpenJobsSector('Teen & Youth');
+      },
     },
+    ...(onOpenEducation
+      ? [
+          {
+            id: 'education',
+            emoji: '🎓',
+            title: 'Education',
+            subtitle:
+              sim.age < 18
+                ? `🔒 Locked - Age 18 (University & College unlock after Matric)`
+                : 'Community College, University, Grad, Business, Dental, Law, Medical, Nursing & Pharmacy',
+            locked: sim.age < 18,
+            onTap: () => {
+              if (sim.age < 18 && onGateBlocked) {
+                onGateBlocked({
+                  title: 'University & College',
+                  reason: `🔒 Unlocks at Age 18. You are Age ${sim.age}.`,
+                  unlockAge: 18,
+                });
+                return;
+              }
+              onOpenEducation();
+            },
+          },
+        ]
+      : []),
     {
       id: 'special',
       emoji: '🌟',
       title: 'Special Careers',
-      subtitle: 'Actor, Musician, Footballer & Celebrity fame',
+      subtitle:
+        sim.age < 18
+          ? `🔒 Locked - Age 18 (You are Age ${sim.age})`
+          : 'Actor, Musician, Footballer & Celebrity fame',
+      locked: sim.age < 18,
       onTap: () => onOpenJobsSector('Entertainment'),
     },
   ];
@@ -831,6 +921,78 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
         <main className="flex-1 min-h-0 overflow-y-auto journal-scroll">
           {view === 'HUB' ? (
             <>
+              {sim.isStudying && (
+                <>
+                  <div className="px-4 py-2 bg-[#64748B] text-white text-xs font-black uppercase tracking-wider">
+                    You
+                  </div>
+                  <div className="divide-y divide-slate-200 bg-white">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenUniversitySchoolMenu) onOpenUniversitySchoolMenu();
+                      }}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 text-left"
+                    >
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <span className="text-2xl shrink-0">🏛️</span>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-extrabold text-slate-900 truncate">
+                              {sim.enrolledSchool || 'University'}
+                            </span>
+                            <span className="text-xs font-bold text-slate-600 tabular-nums shrink-0">
+                              Grades {Math.round(sim.enrolledGrades ?? 50)}%
+                            </span>
+                          </div>
+                          <div className="h-[10px] w-full bg-slate-200 overflow-hidden">
+                            <div
+                              className="h-full transition-all duration-300"
+                              style={{
+                                width: `${Math.max(0, Math.min(100, sim.enrolledGrades ?? 50))}%`,
+                                backgroundColor:
+                                  (sim.enrolledGrades ?? 50) >= 65
+                                    ? '#4EA336'
+                                    : (sim.enrolledGrades ?? 50) >= 40
+                                    ? '#E59A1E'
+                                    : '#D93829',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+
+                    <div className="w-full px-4 py-3.5 flex items-center gap-3">
+                      <span className="text-2xl shrink-0">📅</span>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[15px] font-extrabold text-slate-900">Schedule</span>
+                          <span className="text-xs font-bold text-slate-600 tabular-nums shrink-0">
+                            Stress {Math.round(sim.enrolledStress ?? 20)}%
+                          </span>
+                        </div>
+                        <div className="h-[10px] w-full bg-slate-200 overflow-hidden">
+                          <div
+                            className="h-full transition-all duration-300"
+                            style={{
+                              width: `${Math.max(0, Math.min(100, sim.enrolledStress ?? 20))}%`,
+                              backgroundColor:
+                                (sim.enrolledStress ?? 20) >= 70
+                                  ? '#D93829'
+                                  : (sim.enrolledStress ?? 20) >= 40
+                                  ? '#E59A1E'
+                                  : '#4EA336',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
               <div className="px-4 py-2 bg-[#64748B] text-white text-xs font-black uppercase tracking-wider">
                 Just For You
               </div>
@@ -858,23 +1020,32 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
                 All
               </div>
               <div className="divide-y divide-slate-200 bg-white">
-                {allSection.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.onTap}
-                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 text-left"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-2xl shrink-0">{item.emoji}</span>
-                      <div className="min-w-0">
-                        <div className="text-[15px] font-extrabold text-slate-900">{item.title}</div>
-                        <div className="text-xs text-slate-500">{item.subtitle}</div>
+                {allSection.map((item) => {
+                  const isLocked = Boolean((item as { locked?: boolean }).locked);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onTap}
+                      className={`w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left ${
+                        isLocked ? 'bg-slate-50 opacity-70 hover:bg-slate-100' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={`text-2xl shrink-0 ${isLocked ? 'grayscale opacity-60' : ''}`}>
+                          {item.emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <div className={`text-[15px] font-extrabold ${isLocked ? 'text-slate-500' : 'text-slate-900'}`}>
+                            {item.title}
+                          </div>
+                          <div className="text-xs text-slate-500">{item.subtitle}</div>
+                        </div>
                       </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                  </button>
-                ))}
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  );
+                })}
               </div>
             </>
           ) : (
