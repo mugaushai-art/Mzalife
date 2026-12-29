@@ -1,6 +1,6 @@
 import { CharacterAppearance, Gender } from './types';
 
-export type CharacterMood = 'Happy' | 'Angry' | 'Sad' | 'Neutral' | 'Stressed' | 'Calm';
+export type CharacterMood = 'Happy' | 'Angry' | 'Sad' | 'Neutral' | 'Stressed' | 'Calm' | 'Depressed' | 'Anxious';
 
 export type OfficeKind = 'boss' | 'bank' | 'principal' | 'clinic' | 'police';
 
@@ -56,6 +56,10 @@ export function getMoodEmoji(mood?: string): string {
     case 'Busy':
     case 'Tired':
       return '😤';
+    case 'Depressed':
+      return '😞';
+    case 'Anxious':
+      return '😰';
     case 'Calm':
     case 'Chill':
     case 'Steady':
@@ -70,6 +74,8 @@ export function normalizeCharacterMood(raw?: string): CharacterMood {
   const r = raw.toLowerCase();
   if (r === 'happy' || r === 'warm' || r === 'proud') return 'Happy';
   if (r === 'angry' || r === 'furious' || r === 'mad') return 'Angry';
+  if (r === 'depressed') return 'Depressed';
+  if (r === 'anxious') return 'Anxious';
   if (r === 'sad' || r === 'hurt') return 'Sad';
   if (r === 'stressed' || r === 'busy' || r === 'tired' || r === 'strict') return 'Stressed';
   if (r === 'calm' || r === 'chill' || r === 'steady') return 'Calm';

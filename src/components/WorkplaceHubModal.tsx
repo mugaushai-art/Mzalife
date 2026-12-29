@@ -2,32 +2,60 @@ import React, { useState } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { formatRand, type SimState } from '../game/mylife';
 import {
+  advanceHrCase,
   calculateMonthlyPayslip,
   estimateAnnualTaxReturn,
   fileSarsTaxReturn,
   isPublicSectorJob,
+  openHrCase,
   performBossAction,
   performHrAction,
   performWorkmateAction,
+  runUnionWageDemand,
+  toggleUnionMembership,
+  type WorkmateActionId,
 } from '../game/devicesAndWorkplace';
+import {
+  ensureWorkplacePeople,
+  type RelChangeChip,
+} from '../game/universalWorkplaceEngine';
+import { isWorkplaceCooldownActive } from '../game/officeInterviewEngine';
+
+export type WorkplaceTab = 'BOSS' | 'WORKMATES' | 'HR' | 'PAYSLIP' | 'UNION' | 'UIF_GEPF' | 'TAX';
 
 export interface WorkplaceHubModalProps {
   sim: SimState;
+  initialTab?: WorkplaceTab;
+  onTabChange?: (tab: WorkplaceTab) => void;
+  onStartInterview?: (mode: 'promotion' | 'raise') => void;
+  onReturnToLog?: () => void;
   onUpdateSim: (next: SimState, noticeMsg: string) => void;
   onClose: () => void;
 }
 
-type WorkplaceTab = 'BOSS' | 'WORKMATES' | 'HR' | 'PAYSLIP' | 'UIF_GEPF' | 'TAX';
-
 export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
   sim,
+  initialTab = 'BOSS',
+  onTabChange,
+  onStartInterview,
+  onReturnToLog,
   onUpdateSim,
   onClose,
 }) => {
-  const [tab, setTab] = useState<WorkplaceTab>('BOSS');
+  const [tab, setTabState] = useState<WorkplaceTab>(initialTab);
+  const setTab = (next: WorkplaceTab) => {
+    setTabState(next);
+    onTabChange?.(next);
+  };
   const [selectedCoworkerId, setSelectedCoworkerId] = useState<string | null>(null);
   const [grievanceText, setGrievanceText] = useState('');
-  const [popup, setPopup] = useState<{ title: string; msg: string } | null>(null);
+  const [popup, setPopup] = useState<{
+    title: string;
+    msg: string;
+    incidentMsg?: string;
+    chips?: RelChangeChip[];
+    returnToLogOnOk?: boolean;
+  } | null>(null);
 
   if (!sim.job) {
     return (
@@ -54,10 +82,12 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
     );
   }
 
+  const ensured = ensureWorkplacePeople(sim);
   const slip = calculateMonthlyPayslip(sim)!;
   const taxEst = estimateAnnualTaxReturn(sim);
   const isPublic = isPublicSectorJob(sim);
-  const coworkers = sim.coworkers ?? [];
+  const coworkers = ensured.coworkers;
+  const meta = ensured.meta;
   const activeCw = coworkers.find((c) => c.name === selectedCoworkerId) ?? null;
   const uifEmpTotal = sim.uifTotalEmployee ?? 0;
   const uifErTotal = sim.uifTotalEmployer ?? 0;
@@ -68,26 +98,68 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
   const perf = Math.round(sim.workPerformance ?? 60);
 
   const handleBoss = (a: Parameters<typeof performBossAction>[1]) => {
-    const res = performBossAction(sim, a);
-    setPopup({ title: res.title, msg: res.msg });
+    if ((a === 'ask_promo' || a === 'ask_raise') && onStartInterview) {
+      if (isWorkplaceCooldownActive(sim, a)) {
+        setPopup({
+          title: 'Already Discussed This Year',
+          msg: `You already met your boss about a ${a === 'ask_promo' ? 'promotion' : 'raise'} at Age ${sim.age}. Grow older (+1 Age) to try again.`,
+        });
+        return;
+      }
+      onStartInterview(a === 'ask_promo' ? 'promotion' : 'raise');
+      return;
+    }
+    const res = performBossAction(sim, a, Math.random, true);
+    setPopup({
+      title: res.incident ? res.incident.title : res.title,
+      msg: res.msg,
+      incidentMsg: res.incident?.message,
+      chips: res.incident?.chips,
+      returnToLogOnOk: res.ok,
+    });
     if (res.ok) onUpdateSim(res.state, res.msg);
   };
 
-  const handleCw = (id: string, a: Parameters<typeof performWorkmateAction>[2]) => {
-    const res = performWorkmateAction(sim, id, a);
+  const handleCw = (id: string, a: WorkmateActionId) => {
+    const res = performWorkmateAction(sim, id, a, true);
     setSelectedCoworkerId(null);
-    setPopup({ title: res.title, msg: res.msg });
+    setPopup({ title: res.title, msg: res.msg, returnToLogOnOk: res.ok });
     if (res.ok) onUpdateSim(res.state, res.msg);
   };
 
   const handleHr = (a: Parameters<typeof performHrAction>[1]) => {
     const res = performHrAction(sim, a, grievanceText);
-    setPopup({ title: res.title, msg: res.msg });
+    const shouldReturn = res.ok && (a === 'grievance' || a === 'wellness');
+    setPopup({ title: res.title, msg: res.msg, returnToLogOnOk: shouldReturn });
     if (a === 'grievance' && res.ok) setGrievanceText('');
     if (res.ok && res.state !== sim) {
       onUpdateSim(res.state, res.msg);
-      if (a === 'resign') onClose();
+      if (a === 'resign') (onReturnToLog ?? onClose)();
     }
+  };
+
+  const handleOpenHrCase = (kind: Parameters<typeof openHrCase>[1], subject: string, targetName?: string) => {
+    const res = openHrCase(sim, kind, subject, targetName);
+    setPopup({ title: res.title, msg: res.msg, returnToLogOnOk: res.ok });
+    if (res.ok) onUpdateSim(res.state, res.msg);
+  };
+
+  const handleAdvanceHrCase = (caseId: string) => {
+    const res = advanceHrCase(sim, caseId);
+    setPopup({ title: res.title, msg: res.msg, returnToLogOnOk: res.ok });
+    if (res.ok) onUpdateSim(res.state, res.msg);
+  };
+
+  const handleToggleUnion = () => {
+    const res = toggleUnionMembership(sim);
+    setPopup({ title: res.title, msg: res.msg });
+    if (res.ok) onUpdateSim(res.state, res.msg);
+  };
+
+  const handleUnionDemand = () => {
+    const res = runUnionWageDemand(sim);
+    setPopup({ title: res.title, msg: res.msg, returnToLogOnOk: res.ok });
+    if (res.ok) onUpdateSim(res.state, res.msg);
   };
 
   const handleFileTax = () => {
@@ -101,6 +173,7 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
     { id: 'WORKMATES', label: `Workmates (${coworkers.length})` },
     { id: 'HR', label: 'HR Desk' },
     { id: 'PAYSLIP', label: 'Payslip' },
+    { id: 'UNION', label: 'Union' },
     { id: 'UIF_GEPF', label: 'UIF & GEPF' },
     { id: 'TAX', label: 'SARS Tax' },
   ];
@@ -116,7 +189,7 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
       <header className="shrink-0 px-3 py-3 bg-[#0A2A4A] border-b border-white/15 flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={onClose}
+          onClick={onReturnToLog ?? onClose}
           className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back
@@ -129,7 +202,7 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={onReturnToLog ?? onClose}
           aria-label="Close Workplace"
           className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
         >
@@ -163,8 +236,15 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[10.5px] uppercase font-bold text-white/50">Line Manager / Boss</div>
-                  <div className="text-lg font-black text-white">👔 {sim.bossName || 'Mr. Mokoena'}</div>
-                  <div className="text-xs text-sky-300">Mood: {sim.bossMood || 'Neutral'} · Warnings: {sim.jobWarnings ?? 0}/3</div>
+                  <div className="text-lg font-black text-white">👔 {ensured.bossName}</div>
+                  <div className="text-xs text-sky-300">
+                    Mood: {ensured.bossMood} · {meta.bossPersonality} · Rel {meta.bossRelation}% · Warnings: {sim.jobWarnings ?? 0}/3
+                  </div>
+                  {meta.nickname && (
+                    <div className="text-[10.5px] text-amber-300 font-bold mt-0.5">
+                      Office nickname: &ldquo;{meta.nickname}&rdquo;
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-[10.5px] uppercase font-bold text-white/50">Service</div>
@@ -191,24 +271,38 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
               {[
                 { id: 'work_harder' as const, emoji: '💪', title: 'Work Harder', sub: 'Performance +10% · counts toward promotion' },
                 { id: 'suck_up' as const, emoji: '☕', title: 'Impress / Suck Up', sub: 'Try to improve boss mood' },
-                { id: 'ask_raise' as const, emoji: '💰', title: 'Ask for Raise', sub: 'Requires strong performance (72%+)' },
-                { id: 'ask_promo' as const, emoji: '📈', title: 'Request Promotion', sub: 'Needs 80%+ rating & hard work' },
+                { id: 'ask_raise' as const, emoji: '💰', title: 'Ask for Raise', sub: 'Office salary review · 1× per year' },
+                { id: 'ask_promo' as const, emoji: '📈', title: 'Request Promotion', sub: 'Office interview with boss · 1× per year' },
                 { id: 'sick_leave' as const, emoji: '🤒', title: 'Take Sick Day', sub: 'Rest up (+6 Health, +5 Happy)' },
                 { id: 'annual_leave' as const, emoji: '🌴', title: 'Take 5-Day Leave', sub: `${sim.leaveDaysRemaining ?? 21} days remaining` },
-              ].map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => handleBoss(b.id)}
-                  className="p-3 rounded-xl bg-[#161A24] hover:bg-[#1E2534] border border-white/10 text-left flex items-center gap-3"
-                >
-                  <span className="text-2xl shrink-0">{b.emoji}</span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-white">{b.title}</div>
-                    <div className="text-[11px] text-white/60 leading-snug">{b.sub}</div>
-                  </div>
-                </button>
-              ))}
+              ].map((b) => {
+                const cooled = isWorkplaceCooldownActive(sim, b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => handleBoss(b.id)}
+                    className={`p-3 rounded-xl border text-left flex items-center gap-3 ${
+                      cooled
+                        ? 'bg-[#121620] border-white/5 opacity-60'
+                        : 'bg-[#161A24] hover:bg-[#1E2534] border-white/10'
+                    }`}
+                  >
+                    <span className="text-2xl shrink-0">{b.emoji}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-sm font-black text-white">{b.title}</span>
+                        {cooled && (
+                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-white/10 text-white/60 shrink-0">
+                            Done this yr
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-white/60 leading-snug">{b.sub}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -227,13 +321,42 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
                   onClick={() => setSelectedCoworkerId(cw.name)}
                   className="w-full rounded-xl bg-[#161A24] hover:bg-[#1E2534] border border-white/10 p-3 flex items-center justify-between gap-3 text-left"
                 >
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-white truncate">🧑🏾‍💼 {cw.name}</div>
-                    <div className="text-[11px] text-sky-300 truncate">{cw.role}</div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-sm font-black text-white truncate">🧑🏾‍💼 {cw.name}</span>
+                      {cw.isWorkFriend && (
+                        <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                          Work Friend
+                        </span>
+                      )}
+                      {cw.isWorkEnemy && (
+                        <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">
+                          Work Enemy
+                        </span>
+                      )}
+                      {cw.isRival && !cw.isWorkEnemy && (
+                        <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                          Rival
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-sky-300 truncate">
+                      {cw.role} · Mood: {cw.mood}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {cw.traits.map((tr) => (
+                        <span
+                          key={tr}
+                          className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-white/80"
+                        >
+                          {tr}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="w-28 shrink-0 space-y-1">
+                  <div className="w-24 shrink-0 space-y-1">
                     <div className="flex justify-between text-[10px] font-bold text-white/70">
-                      <span>Bond</span>
+                      <span>Rel</span>
                       <span className="tabular-nums">{cw.relation}%</span>
                     </div>
                     <div className="h-2 rounded-full bg-white/10 overflow-hidden">
@@ -283,6 +406,56 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Active Multi-Stage HR Case Chains */}
+            {meta.hrCases.length > 0 && (
+              <div className="rounded-2xl bg-[#161A24] border border-white/10 p-4 space-y-2.5">
+                <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                  Active HR Case Chains
+                </div>
+                {meta.hrCases.map((hc) => (
+                  <div key={hc.id} className="rounded-xl bg-black/30 border border-white/10 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="truncate">{hc.subject}</span>
+                      <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 shrink-0">
+                        {hc.stage === 'complaint' ? '1/3 Complaint' : hc.stage === 'meeting' ? '2/3 Meeting' : '3/3 Outcome'}
+                      </span>
+                    </div>
+                    {hc.outcomeText ? (
+                      <div className="text-[11px] text-white/75">{hc.outcomeText}</div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceHrCase(hc.id)}
+                        className="px-3 py-1.5 rounded-lg bg-sky-500 text-black text-[11px] font-black"
+                      >
+                        {hc.stage === 'complaint' ? 'Attend HR Meeting →' : 'View Final Outcome →'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                { kind: 'report_person' as const, label: '⚠️ Report Workmate / Boss', sub: 'Formal misconduct case chain', target: ensured.bossName },
+                { kind: 'dispute' as const, label: '⚖️ Workplace Dispute', sub: 'Hours, shifts, or unfair warning' },
+                { kind: 'harassment' as const, label: '🛡️ Harassment Case', sub: 'Bias, bullying, or toxic incident' },
+                { kind: 'injury' as const, label: '🩹 Injury on Duty', sub: 'IOD claim & compensation hearing' },
+                { kind: 'transfer' as const, label: '🔁 Request Transfer', sub: 'Move branch for a fresh start' },
+              ].map((hcBtn) => (
+                <button
+                  key={hcBtn.kind}
+                  type="button"
+                  onClick={() => handleOpenHrCase(hcBtn.kind, hcBtn.label.replace(/^[^ ]+ /, ''), hcBtn.target)}
+                  className="p-3.5 rounded-xl bg-[#161A24] hover:bg-[#1E2534] border border-white/10 text-left"
+                >
+                  <div className="text-sm font-black">{hcBtn.label}</div>
+                  <div className="text-[11px] text-white/60">{hcBtn.sub}</div>
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -343,6 +516,18 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
                   <span>Basic Gross Earnings</span>
                   <span className="text-emerald-700">{formatRand(slip.grossMonthly)}</span>
                 </div>
+                {slip.overtimeMonthly > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-semibold">
+                    <span>Plus: Overtime (Work Harder)</span>
+                    <span>+{formatRand(slip.overtimeMonthly)}</span>
+                  </div>
+                )}
+                {slip.sickDeductionMonthly > 0 && (
+                  <div className="flex justify-between text-red-700">
+                    <span>Less: Unpaid Sick Deductions</span>
+                    <span>-{formatRand(slip.sickDeductionMonthly)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-red-700">
                   <span>Less: SARS PAYE Income Tax ({slip.effectiveTaxPct.toFixed(1)}%)</span>
                   <span>-{formatRand(slip.payeMonthly)}</span>
@@ -352,9 +537,15 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
                   <span>-{formatRand(slip.uifEmployeeMonthly)}</span>
                 </div>
                 <div className="flex justify-between text-red-700">
-                  <span>Less: {slip.isPublicSector ? 'GEPF Pension (7.5%)' : 'GEPF Pension (N/A Private)'}</span>
+                  <span>Less: {slip.isPublicSector ? 'GEPF Pension (7.5%)' : 'Pension (N/A Private)'}</span>
                   <span>-{formatRand(slip.gepfEmployeeMonthly)}</span>
                 </div>
+                {slip.unionDuesMonthly > 0 && (
+                  <div className="flex justify-between text-red-700">
+                    <span>Less: Union Dues ({meta.union.unionName.split(' ')[0]})</span>
+                    <span>-{formatRand(slip.unionDuesMonthly)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between pt-2 border-t-2 border-slate-900 text-sm font-black">
                   <span>NET TAKE-HOME PAY</span>
                   <span className="text-emerald-700">{formatRand(slip.netMonthly)}</span>
@@ -395,6 +586,56 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {tab === 'UNION' && (
+          <div className="space-y-3">
+            <div className="rounded-2xl bg-[#161A24] border border-sky-400/35 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10.5px] uppercase font-bold text-sky-300">Trade Union &amp; Bargaining</div>
+                  <div className="text-base font-black text-white">✊ {meta.union.unionName}</div>
+                </div>
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded shrink-0 ${
+                    meta.union.joined ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-white/70'
+                  }`}
+                >
+                  {meta.union.joined ? 'Member' : 'Not Joined'}
+                </span>
+              </div>
+              <div className="text-xs text-white/75 space-y-1">
+                <div>Shop Steward: <strong className="text-white">{meta.union.stewardName}</strong></div>
+                <div>Monthly Dues: <strong className="text-emerald-400">{formatRand(meta.union.monthlyDues)}/mo</strong></div>
+                <div>Benefits: +18% HR dispute win rate, legal representation, and collective wage demands.</div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleUnion}
+                  className={`py-2.5 rounded-xl text-xs font-black ${
+                    meta.union.joined
+                      ? 'bg-red-950/60 border border-red-500/40 text-red-200'
+                      : 'bg-emerald-500 text-black'
+                  }`}
+                >
+                  {meta.union.joined ? 'Leave Union' : `Join Union (${formatRand(meta.union.monthlyDues)}/mo)`}
+                </button>
+                <button
+                  type="button"
+                  disabled={!meta.union.joined}
+                  onClick={handleUnionDemand}
+                  className={`py-2.5 rounded-xl text-xs font-black ${
+                    meta.union.joined
+                      ? 'bg-sky-500 text-black'
+                      : 'bg-white/10 text-white/40 cursor-not-allowed'
+                  }`}
+                >
+                  📣 Wage Demand / Strike Talk
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -555,27 +796,45 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
             <div className="text-center pb-1">
               <div className="text-3xl">🧑🏾‍💼</div>
               <div className="text-base font-black">{activeCw.name}</div>
-              <div className="text-xs text-sky-300">{activeCw.role} · Bond {activeCw.relation}%</div>
+              <div className="text-xs text-sky-300">
+                {activeCw.role} · Rel {activeCw.relation}% · {activeCw.mood}
+              </div>
+              <div className="flex justify-center flex-wrap gap-1 mt-1">
+                {activeCw.traits.map((tr) => (
+                  <span key={tr} className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-white/85">
+                    {tr}
+                  </span>
+                ))}
+              </div>
             </div>
             {(
               [
-                ['chat', '💬 Chat'],
-                ['compliment', '👏 Compliment'],
-                ['coffee', '☕ Coffee & Kota (-R85)'],
-                ['help', '🤝 Help with Project'],
-                ['prank', '😜 Office Prank'],
-                ['argue', '🔥 Argue'],
+                ['talk', '💬 Talk'],
+                ['help', '🤝 Help with Work'],
+                ['gossip', '🗣️ Gossip'],
+                ['borrow_money', '💸 Borrow Money'],
+                ['invite_braai', '🔥 Invite Braai (-R180)'],
+                ['report_boss', '📋 Report to Boss'],
+                ['confront', '😤 Confront'],
               ] as const
-            ).map(([act, lbl]) => (
-              <button
-                key={act}
-                type="button"
-                onClick={() => handleCw(activeCw.name, act)}
-                className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold"
-              >
-                {lbl}
-              </button>
-            ))}
+            ).map(([act, lbl]) => {
+              const cooled = isWorkplaceCooldownActive(sim, `cw_${activeCw.name}_${act}`);
+              return (
+                <button
+                  key={act}
+                  type="button"
+                  onClick={() => handleCw(activeCw.name, act)}
+                  className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-between ${
+                    cooled
+                      ? 'bg-white/5 text-white/45'
+                      : 'bg-white/10 hover:bg-white/20 text-white'
+                  }`}
+                >
+                  <span>{lbl}</span>
+                  {cooled && <span className="text-[9.5px] opacity-75">Done this yr</span>}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => setSelectedCoworkerId(null)}
@@ -587,29 +846,54 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
         </div>
       )}
 
-      {/* Result Popup */}
+      {/* Unified Dark Result Popup */}
       {popup && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[10020] bg-black/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10020] bg-black/80 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-[350px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl text-center">
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              Workplace HR
+          <div className="w-full max-w-[380px] rounded-[20px] bg-[#0F1115] border border-[#2A2E38] text-white overflow-hidden shadow-2xl p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#1A1D24] border border-[#2A2E38] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-sky-300">
+                🏢 Workplace
+              </span>
             </div>
-            <div className="p-5 space-y-3">
-              <div className="text-4xl leading-none">🏢</div>
-              <h3 className="text-[19px] font-black">{popup.title}</h3>
-              <p className="text-[14px] leading-snug">{popup.msg}</p>
-              <button
-                type="button"
-                onClick={() => setPopup(null)}
-                className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
+            <h3 className="text-[20px] font-bold text-white leading-snug">{popup.title}</h3>
+            <div className="rounded-[14px] bg-[#1A1D24] border border-[#2A2E38] p-3.5 space-y-2 text-[13.5px] text-[#C7CDD6] leading-relaxed">
+              <p>{popup.msg}</p>
+              {popup.incidentMsg && (
+                <p className="pt-2 border-t border-[#2A2E38] text-white/90">{popup.incidentMsg}</p>
+              )}
             </div>
+            {popup.chips && popup.chips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {popup.chips.map((ch, idx) => (
+                  <span
+                    key={`${ch.name}_${idx}`}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border ${
+                      ch.delta >= 0
+                        ? 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/40'
+                        : 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40'
+                    }`}
+                  >
+                    {ch.name} {ch.delta >= 0 ? `+${ch.delta}` : ch.delta} {ch.emoji}
+                    {ch.tag ? ` ${ch.tag}` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const shouldReturn = Boolean(popup.returnToLogOnOk);
+                setPopup(null);
+                if (shouldReturn && onReturnToLog) onReturnToLog();
+              }}
+              className="w-full py-3 rounded-[14px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[15px] font-bold text-white transition-colors"
+            >
+              OK
+            </button>
           </div>
         </div>
       )}

@@ -200,6 +200,7 @@ export interface BillReceipt {
   rent: number;
   groceries: number;
   transport: number;
+  protection?: number;
   totalBills: number;
   moneyAfter: number;
   wentIntoDebt: boolean;

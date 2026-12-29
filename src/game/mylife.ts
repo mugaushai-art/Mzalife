@@ -98,6 +98,18 @@ import {
   type PendingBrokerEvent,
 } from './brokerAndEmbezzle';
 import { SA_FIFTY_SITUATIONS, SituationCharacter } from './saFiftySituations';
+import {
+  type BodyguardTier,
+  type DangerState,
+  ensureDangerState,
+  evaluateDangerOnAgeUp,
+  getMonthlyProtectionCost,
+  isHighOfficeSim,
+  type ProtectionItemId,
+  resolveDangerEventChoice,
+  setBodyguardTier,
+  toggleProtectionItem,
+} from './dangerAndThreatSystem';
 import { buildViolenceCharacter, getViolenceTier, SA_VIOLENCE_EVENTS } from './saViolenceSystem';
 import {
   ActivityCategoryId,
@@ -438,6 +450,14 @@ import {
   matchesSandtonPrivateHospital,
   pickGenericFallbackEvent,
 } from './eventEligibility';
+import {
+  ageUpNpcProfile,
+  applyNpcSupportAction,
+  ensureNpcIndividualStats,
+  getNpcMoneyHelpChance,
+  stylizeNpcDialogueForStats,
+  type NpcIndividualProfile,
+} from './npcStatsSystem';
 import {
   advanceWorldStateOnce,
   computeWorldModifiers,
@@ -1173,6 +1193,8 @@ export interface LogItem {
   isStorylineThread?: boolean;
   pendingChoice?: InlineChoiceData;
   effects?: EffectBadge[];
+  workplaceTag?: string;
+  sectionId?: import('./lifeSections').LifeSectionId;
 }
 
 export interface JobDefinition {
@@ -1271,6 +1293,7 @@ export interface SocialPerson {
   fadedTurnsRemaining?: number;
   lifePathId?: LifePathId;
   storylineId?: string;
+  npcStats?: NpcIndividualProfile;
 }
 
 export interface EquippedOutfit {
@@ -1552,13 +1575,22 @@ export interface SimState {
   bossName?: string;
   bossMood?: 'Happy' | 'Strict' | 'Stressed' | 'Angry';
   coworkers?: {
+    id?: string;
     name: string;
     role: string;
     race: RaceBackground;
     gender: Gender;
     personality: string;
     relation: number;
+    traits?: import('./universalWorkplaceEngine').WorkmateTrait[];
+    mood?: import('./universalWorkplaceEngine').WorkplaceMood;
+    isRival?: boolean;
+    isWorkFriend?: boolean;
+    isWorkEnemy?: boolean;
+    lastIncidentTurn?: number;
+    addedToContacts?: boolean;
   }[];
+  workplaceMeta?: import('./universalWorkplaceEngine').WorkplaceMetaState;
   pendingJobCallback?: { jobId: string; bossName: string } | null;
   seenLocations?: string[];
   usedNewsIds?: string[];
@@ -1702,6 +1734,7 @@ export interface SimState {
   travelState?: TravelDocumentState;
   miniGameStats?: PlayerMiniGameStats;
   financialLedger?: LedgerEntry[];
+  dangerState?: DangerState;
   ownedPhone?: {
     id: string;
     os: 'ios' | 'android';
@@ -2934,11 +2967,26 @@ export function ensureContacts(state: SimState): SocialPerson[] {
           const built = buildPersonalityTraits(personality, inferredGender, cleanFirst);
           const profile = resolveCharacterProfile(c.name, personality);
           const normMood = c.mood ? normalizeCharacterMood(c.mood) : profile.defaultMood;
+          const npcStats = ensureNpcIndividualStats(
+            {
+              ...c,
+              gender: inferredGender,
+              personality,
+              group: c.group ?? inferGroupFromRelation(c.relation),
+              traits: c.traits ?? built.traits,
+            },
+            state.age
+          );
+          const syncedMood = c.angryMonthsRemaining && c.angryMonthsRemaining > 0
+            ? normMood
+            : npcStats.mood;
+          const baseSpeech = c.speechLine ?? getCharacterVoiceLine(c.name, personality, syncedMood);
           return {
             ...c,
             group: c.group ?? inferGroupFromRelation(c.relation),
-            health: c.health ?? 85,
-            mood: normMood,
+            health: c.health ?? npcStats.coreStats.health,
+            looks: c.looks ?? npcStats.coreStats.looks,
+            mood: syncedMood,
             alive: c.alive ?? true,
             gender: inferredGender,
             race,
@@ -2954,8 +3002,8 @@ export function ensureContacts(state: SimState): SocialPerson[] {
                 ? 3
                 : 0),
             personality,
-            traitsLabel: c.traitsLabel ?? profile.immutableTraits,
-            speechLine: c.speechLine ?? getCharacterVoiceLine(c.name, personality, normMood),
+            traitsLabel: c.traitsLabel ?? npcStats.traitTags.join(' · '),
+            speechLine: stylizeNpcDialogueForStats(baseSpeech, npcStats),
             bio: c.bio ?? built.bio,
             traits: c.traits ?? built.traits,
             appearance: c.appearance ?? makeAppearanceForRace(race, inferredGender, idx),
@@ -2966,6 +3014,7 @@ export function ensureContacts(state: SimState): SocialPerson[] {
                 : c.group === 'Parents' || c.group === 'Partner' || c.group === 'Kids'
                 ? 82
                 : 68),
+            npcStats,
           };
         })
       : buildDefaultContacts(state.age, surname, pRace);
@@ -4358,38 +4407,46 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
     }
   }
 
-  // Contacts Health/Mood drift & occasional Mom/Dad/Family call
+  // Contacts individual stats, Health, Mental Health & Mood evolution on Age Up
   if (Array.isArray(next.contacts) && next.contacts.length > 0) {
+    const yearsElapsed = Math.max(0.5, periodMonths / 12);
     next.contacts = next.contacts.map((c) => {
+      if (c.alive === false) return c;
+      const baseProfile = ensureNpcIndividualStats(c, age);
+      const npcAge = Math.max(0, age + (c.ageOffset ?? 0));
+      const evolved = ageUpNpcProfile(baseProfile, npcAge, c.gender, yearsElapsed);
+
       const rem = typeof c.angryMonthsRemaining === 'number' ? c.angryMonthsRemaining - periodMonths : 0;
-      let nextMood: CharacterMood = normalizeCharacterMood(c.mood);
+      let nextMood: CharacterMood = normalizeCharacterMood(evolved.mood);
       let nextRem = c.angryMonthsRemaining;
-      if (nextMood === 'Angry' && typeof c.angryMonthsRemaining === 'number') {
+      if (normalizeCharacterMood(c.mood) === 'Angry' && typeof c.angryMonthsRemaining === 'number') {
         if (rem <= 0) {
-          nextMood = 'Neutral';
+          nextMood = normalizeCharacterMood(evolved.mood);
           nextRem = 0;
         } else {
+          nextMood = 'Angry';
           nextRem = rem;
         }
-      } else if (nextMood !== 'Angry' && Math.random() < 0.3) {
-        nextMood = pick(['Happy', 'Neutral', 'Calm', 'Stressed'] as CharacterMood[]);
       }
       const pers = c.personality ?? 'Normal';
       return {
         ...c,
-        health: clampStat((c.health ?? 84) + randInt(-2, 2)),
+        health: evolved.coreStats.health,
+        looks: evolved.coreStats.looks,
         mood: nextMood,
         angryMonthsRemaining: nextRem,
-        traitsLabel: c.traitsLabel ?? resolveCharacterProfile(c.name, pers).immutableTraits,
-        speechLine: getCharacterVoiceLine(c.name, pers, nextMood),
+        traitsLabel: evolved.traitTags.join(' · '),
+        speechLine: stylizeNpcDialogueForStats(getCharacterVoiceLine(c.name, pers, nextMood), evolved),
+        npcStats: evolved,
       };
     });
     if (age > 13 && Math.random() < 0.24) {
       const fam = pick(
-        next.contacts.filter((c) => c.group === 'Parents' || c.group === 'Extended' || c.group === 'Siblings')
+        next.contacts.filter((c) => c.alive !== false && (c.group === 'Parents' || c.group === 'Extended' || c.group === 'Siblings'))
       );
       if (fam) {
-        const giftAmt = fam.status >= 65 && Math.random() < 0.45 ? randInt(100, 450) : 0;
+        const helpChance = fam.npcStats ? getNpcMoneyHelpChance(fam.npcStats) : 0.45;
+        const giftAmt = fam.status >= 65 && Math.random() < helpChance ? randInt(100, 450) : 0;
         if (giftAmt > 0) {
           next.money += giftAmt;
           fam.status = clampStat(fam.status + 3);
@@ -4854,11 +4911,17 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
         ? randsToCents(monthlyRent) * prisonMonthsThisTurn
         : 0;
 
+    const monthlyProtection =
+      freeMonthsThisTurn > 0 && next.dangerState
+        ? getMonthlyProtectionCost(ensureDangerState(next).protection, isHighOfficeSim(next))
+        : 0;
+    const protectionCents = randsToCents(monthlyProtection) * freeMonthsThisTurn;
     const totalRentCents = freeExp.periodRentCents + prisonRentCents;
-    const totalBillsCents = freeExp.periodTotalCents + prisonRentCents;
+    const totalBillsCents = freeExp.periodTotalCents + prisonRentCents + protectionCents;
     const rent = centsToWholeRands(totalRentCents);
     const groceries = centsToWholeRands(freeExp.periodGroceriesCents);
     const transport = centsToWholeRands(freeExp.periodTransportCents);
+    const protection = centsToWholeRands(protectionCents);
     const totalBills = centsToWholeRands(totalBillsCents);
     next.money -= totalBills;
     next.totalExpensesCents = (next.totalExpensesCents ?? 0) + totalBillsCents;
@@ -4920,6 +4983,7 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
       rent,
       groceries,
       transport,
+      protection,
       totalBills,
       moneyAfter: next.money,
       wentIntoDebt: next.money < 0,
@@ -6991,6 +7055,21 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   }
 
   advanceFarmingOnAgeUp(next, periodMonths);
+
+  // Evaluate Danger, Warnings, Protection & Attacks on Age Up
+  if (next.alive) {
+    const dangerStep = evaluateDangerOnAgeUp(next, Math.max(0.4, periodMonths / 12));
+    next.dangerState = dangerStep.dangerState;
+    for (const dLog of dangerStep.newLogs) {
+      pushLog(`${agePrefix}: ${dLog}`, 'bad');
+    }
+    if (dangerStep.dangerState.pendingEvent) {
+      pushLog(
+        `${agePrefix}: ⚠️ DANGER ALERT — ${dangerStep.dangerState.pendingEvent.title}`,
+        'bad'
+      );
+    }
+  }
 
   // Advance Living Nation WorldState strictly ONCE per valid Age-Up
   if (next.worldState) {
@@ -15599,13 +15678,24 @@ export function meetNewPerson(
     seed: randInt(1, 20),
   });
   newPerson.trust = randInt(55, 78);
+  const newNpcStats = ensureNpcIndividualStats(newPerson, next.age);
+  newPerson.npcStats = newNpcStats;
+  newPerson.health = newNpcStats.coreStats.health;
+  newPerson.looks = newNpcStats.coreStats.looks;
+  newPerson.mood = newNpcStats.mood;
+  newPerson.traitsLabel = newNpcStats.traitTags.join(' · ');
+  newPerson.speechLine = stylizeNpcDialogueForStats(
+    newPerson.speechLine ?? getCharacterVoiceLine(newPerson.name, newPerson.personality ?? 'Normal', newNpcStats.mood),
+    newNpcStats
+  );
   contacts.unshift(newPerson);
   next.contacts = contacts;
   const agePrefix = formatAgeLabel(next.age, next.months);
+  const rareTag = newNpcStats.isRareGem ? ' ✨ Rare Catch!' : '';
   const msg =
     kind === 'Date'
-      ? `💘 You met ${newPerson.name} (${newPerson.gender}, Crush) looking for a date!`
-      : `You met ${newPerson.name} (${newPerson.relation}) around town! 👋`;
+      ? `💘 You met ${newPerson.name} (${newPerson.gender}, Crush · Looks ${newNpcStats.coreStats.looks}% · Smarts ${newNpcStats.coreStats.smarts}%)${rareTag}`
+      : `You met ${newPerson.name} (${newPerson.relation}) around town!${rareTag} 👋`;
   next.logs.push({ id: `log_meet_${Date.now()}`, age: next.age, months: next.months, text: `${agePrefix}: ${msg}`, tone: 'good' });
   return { state: next, ok: true, msg, tone: 'good' };
 }
@@ -17569,7 +17659,7 @@ export function enrollInShortCourse(
 export function performDeepRelationshipAction(
   prev: SimState,
   personId: string,
-  action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname'
+  action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname' | 'support_mental' | 'fund_therapy'
 ): { state: SimState; ok: boolean; msg: string } {
   const next: SimState = structuredClone(prev);
   const contacts = ensureContacts(next);
@@ -17578,19 +17668,24 @@ export function performDeepRelationshipAction(
 
   const agePrefix = formatAgeLabel(next.age, next.months);
   let msg = '';
+  const profile = ensureNpcIndividualStats(person, next.age);
 
   if (action === 'deep_talk') {
     person.trust = clampStat((person.trust ?? 60) + 10);
     person.loyalty = clampStat((person.loyalty ?? 60) + 8);
     person.familiarity = clampStat((person.familiarity ?? 45) + 12);
     person.status = clampStat(person.status + 7);
+    person.npcStats = applyNpcSupportAction(profile, 'support');
+    person.mood = person.npcStats.mood;
     recordRelationshipMemory(person, next.age, 'Open heart-to-heart talk');
-    msg = `Had a deep conversation with ${person.name} (+10 Trust, +12 Familiarity, +8 Loyalty).`;
+    msg = `Had a deep conversation with ${person.name} (+10 Trust, +12 Familiarity, +8 Loyalty, +Mental Health).`;
   } else if (action === 'quality_time') {
     person.affection = clampStat((person.affection ?? 60) + 10);
     person.respect = clampStat((person.respect ?? 60) + 6);
     person.status = clampStat(person.status + 8);
     next.stats.happiness = clampStat(next.stats.happiness + 6);
+    person.npcStats = applyNpcSupportAction(profile, 'support');
+    person.mood = person.npcStats.mood;
     recordRelationshipMemory(person, next.age, 'Unplugged quality time together');
     msg = `Spent meaningful quality time with ${person.name} (+10 Affection, +6 Respect, +6 Happiness).`;
   } else if (action === 'apologize') {
@@ -17599,6 +17694,26 @@ export function performDeepRelationshipAction(
     person.status = clampStat(person.status + 6);
     recordRelationshipMemory(person, next.age, 'Sincere apology & peace made');
     msg = `Offered a genuine apology to ${person.name} (-22 Resentment, +6 Trust).`;
+  } else if (action === 'support_mental') {
+    person.npcStats = applyNpcSupportAction(profile, 'support');
+    person.mood = person.npcStats.mood;
+    person.trust = clampStat((person.trust ?? 60) + 8);
+    person.status = clampStat(person.status + 8);
+    next.stats.happiness = clampStat(next.stats.happiness + 4);
+    recordRelationshipMemory(person, next.age, 'Supported them through a tough mental health patch');
+    msg = `Checked in and supported ${person.name} emotionally (+Mental Health, +Energy, +8 Trust).`;
+  } else if (action === 'fund_therapy') {
+    const therapyCost = 650;
+    if (next.money < therapyCost) {
+      return { state: prev, ok: false, msg: `You need ${formatRand(therapyCost)} to pay for a therapy session.` };
+    }
+    next.money -= therapyCost;
+    person.npcStats = applyNpcSupportAction(profile, 'therapy');
+    person.mood = person.npcStats.mood;
+    person.trust = clampStat((person.trust ?? 60) + 14);
+    person.status = clampStat(person.status + 12);
+    recordRelationshipMemory(person, next.age, 'Paid for professional therapy & diagnosis');
+    msg = `Funded a therapy session for ${person.name} (-${formatRand(therapyCost)} · Diagnosed & recovering!).`;
   } else {
     if (!person.isMarried) {
       return { state: prev, ok: false, msg: 'Must be married to adopt your spouse surname.' };
@@ -20202,4 +20317,118 @@ export type {
   QualifiedJobDef,
 } from './grade12EducationSystem';
 
+export function resolvePlayerDangerChoice(
+  prev: SimState,
+  choiceId: string
+): { state: SimState; ok: boolean; msg: string; died: boolean } {
+  const next: SimState = structuredClone(prev);
+  const res = resolveDangerEventChoice(next, choiceId);
+  next.dangerState = res.dangerState;
+  next.money += res.moneyDelta;
+  next.stats.health = clampStat(next.stats.health + res.healthDelta);
+  next.stats.happiness = clampStat(next.stats.happiness + res.happinessDelta);
+  if (res.fameDelta > 0) {
+    next.actorFame = clampStat((next.actorFame ?? 0) + res.fameDelta);
+    next.musicFame = clampStat((next.musicFame ?? 0) + res.fameDelta);
+  }
+  if (res.sympathyApprovalDelta > 0 && next.politicalOffice) {
+    next.politicalOffice.approvalRating = clampStat(
+      next.politicalOffice.approvalRating + res.sympathyApprovalDelta
+    );
+  }
+  if (res.died) {
+    next.alive = false;
+    next.stats.health = 0;
+    next.deathCause = res.deathCause ?? 'Killed in a violent attack.';
+  }
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  next.logs.push({
+    id: `log_dng_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: ${res.died ? '💀' : '🛡️'} ${res.summary}`,
+    tone: res.died || res.healthDelta < 0 ? 'bad' : 'normal',
+  });
+  return { state: next, ok: true, msg: res.summary, died: res.died };
+}
 
+export function hirePlayerBodyguards(
+  prev: SimState,
+  tier: BodyguardTier
+): { state: SimState; ok: boolean; msg: string } {
+  const next: SimState = structuredClone(prev);
+  const res = setBodyguardTier(next, tier);
+  if (!res.ok) return { state: prev, ok: false, msg: res.msg };
+  next.dangerState = res.dangerState;
+  next.money -= res.costPaid;
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  next.logs.push({
+    id: `log_bg_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🛡️ ${res.msg}`,
+    tone: 'good',
+  });
+  return { state: next, ok: true, msg: res.msg };
+}
+
+export function togglePlayerProtectionItem(
+  prev: SimState,
+  itemId: ProtectionItemId
+): { state: SimState; ok: boolean; msg: string } {
+  const next: SimState = structuredClone(prev);
+  const res = toggleProtectionItem(next, itemId);
+  if (!res.ok) return { state: prev, ok: false, msg: res.msg };
+  next.dangerState = res.dangerState;
+  next.money -= res.costPaid;
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  next.logs.push({
+    id: `log_prot_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🔒 ${res.msg}`,
+    tone: 'good',
+  });
+  return { state: next, ok: true, msg: res.msg };
+}
+
+export function togglePlayerLayLow(
+  prev: SimState
+): { state: SimState; ok: boolean; msg: string } {
+  const next: SimState = structuredClone(prev);
+  const ds = ensureDangerState(next);
+  ds.protection.layingLow = !ds.protection.layingLow;
+  next.dangerState = ds;
+  const msg = ds.protection.layingLow
+    ? 'Now laying low — socials quieted, Danger dropping by 14.'
+    : 'Stepped back into public view.';
+  const agePrefix = formatAgeLabel(next.age, next.months);
+  next.logs.push({
+    id: `log_ll_${Date.now()}`,
+    age: next.age,
+    months: next.months,
+    text: `${agePrefix}: 🕶️ ${msg}`,
+    tone: 'normal',
+  });
+  return { state: next, ok: true, msg };
+}
+
+export {
+  BODYGUARD_TIERS,
+  calculateDangerBreakdown,
+  createDefaultDangerState,
+  ensureDangerState,
+  evaluateDangerOnAgeUp,
+  isHighOfficeSim,
+  PROTECTION_ITEMS,
+  resolveDangerEventChoice,
+} from './dangerAndThreatSystem';
+export type {
+  ActiveThreat,
+  BodyguardTier,
+  DangerCalculation,
+  DangerEnemy,
+  DangerState,
+  PendingDangerEvent,
+  ProtectionItemId,
+} from './dangerAndThreatSystem';

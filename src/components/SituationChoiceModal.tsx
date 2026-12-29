@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Dices, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { Dices } from 'lucide-react';
 import {
   EffectBadge,
-  getCharacterVoiceLine,
-  getMoodEmoji,
-  getPersonEmoji,
   getSituationPresentation,
   LogItem,
-  normalizeCharacterMood,
-  resolveCharacterProfile,
   SituationCharacter,
 } from '../game/mylife';
-import { CharacterPortrait } from './CharacterPortrait';
+import {
+  GameCard,
+  GameChoiceRow,
+  GameModalShell,
+  GamePill,
+  type GamePillTone,
+} from './shared/GameModalUI';
 
 export interface ResolvedSituationOutcome {
   text: string;
@@ -29,69 +30,48 @@ interface SituationChoiceModalProps {
   onDismissResolved?: () => void;
 }
 
-const PERSONALITY_BADGE_TONE: Record<SituationCharacter['personality'], string> = {
-  Feminist: 'bg-[#A855F7]/20 text-[#E9D5FF] border-[#C084FC]/35',
-  Smart: 'bg-[#3B82F6]/20 text-[#BFDBFE] border-[#60A5FA]/35',
-  Foolish: 'bg-[#F59E0B]/20 text-[#FDE68A] border-[#FBBF24]/35',
-  Normal: 'bg-white/10 text-white/85 border-white/20',
-  Kind: 'bg-[#22C55E]/20 text-[#BBF7D0] border-[#4ADE80]/35',
-  Aggressive: 'bg-[#EF4444]/20 text-[#FECACA] border-[#F87171]/35',
-  Popular: 'bg-[#EC4899]/20 text-[#FBCFE8] border-[#F472B6]/35',
-  Shy: 'bg-[#06B6D4]/20 text-[#A5F3FC] border-[#22D3EE]/35',
-  Funny: 'bg-[#F59E0B]/20 text-[#FDE68A] border-[#FBBF24]/35',
-  'Street Smart': 'bg-[#FACC15]/20 text-[#FEF08A] border-[#FACC15]/35',
-  Religious: 'bg-[#10B981]/20 text-[#A7F3D0] border-[#34D399]/35',
-};
+function getChoiceIcon(label: string, hasHighRisk: boolean): string {
+  const low = label.toLowerCase();
+  if (hasHighRisk) return '⚠️';
+  if (/call|phone|text|message|whatsapp/.test(low)) return '📱';
+  if (/run|walk away|leave|ignore|decline|skip|refuse/.test(low)) return '🚪';
+  if (/pay|buy|spend|accept|offer|money|tip|bribe/.test(low)) return '💸';
+  if (/police|report|saps|court|lawyer/.test(low)) return '👮';
+  if (/help|support|talk|honest|apolog|truth|kind/.test(low)) return '🤝';
+  if (/fight|hit|argue|confront|shout|attack/.test(low)) return '🔥';
+  if (/flirt|date|kiss|love|hug/.test(low)) return '❤️';
+  if (/study|work|practice|focus|train/.test(low)) return '💪';
+  return '🎯';
+}
 
-const CharacterHeader: React.FC<{ character: SituationCharacter }> = ({ character }) => {
-  const profile = resolveCharacterProfile(character.name, character.personality);
-  const mood = normalizeCharacterMood(character.mood ?? profile.defaultMood);
-  const moodEmoji = getMoodEmoji(mood);
-  const immutableTraits = character.traitsLabel ?? profile.immutableTraits;
-  const quote = character.speechLine ?? getCharacterVoiceLine(character.name, character.personality, mood);
-  const happinessScore =
-    mood === 'Happy' ? 88 : mood === 'Angry' ? 14 : mood === 'Sad' ? 28 : mood === 'Stressed' ? 40 : 72;
+function getCategoryAccent(categoryLabel: string): {
+  accent: 'red' | 'green' | 'amber' | 'blue';
+  tone: GamePillTone;
+  emoji: string;
+} {
+  switch (categoryLabel) {
+    case 'Prison':
+      return { accent: 'red', tone: 'red', emoji: '🔒' };
+    case 'Career':
+      return { accent: 'blue', tone: 'neutral', emoji: '💼' };
+    case 'School':
+      return { accent: 'blue', tone: 'neutral', emoji: '🎒' };
+    case 'Family':
+      return { accent: 'green', tone: 'green', emoji: '👨‍👩‍👧' };
+    case 'Friend':
+      return { accent: 'amber', tone: 'yellow', emoji: '🤝' };
+    case 'Driving':
+      return { accent: 'amber', tone: 'orange', emoji: '🚗' };
+    default:
+      return { accent: 'blue', tone: 'neutral', emoji: '🎯' };
+  }
+}
 
-  return (
-    <div className="w-full rounded-[18px] bg-white/[0.06] border-[0.5px] border-white/15 px-3 py-2.5 text-left space-y-1.5">
-      <div className="flex items-center gap-3">
-        <div className="rounded-full overflow-hidden shrink-0 ring-1 ring-white/25">
-          <CharacterPortrait
-            appearance={character.appearance}
-            age={character.age}
-            gender={character.gender}
-            happiness={happinessScore}
-            size="sm"
-          />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-bold text-white truncate">
-              {getPersonEmoji(character.race, character.gender, character.appearance?.skinTone)}{' '}
-              {character.name} - {character.personality} | Mood: {moodEmoji} {mood}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2 mt-0.5">
-            <span className="text-[10.5px] text-white/65 truncate">
-              {immutableTraits} · Age {character.age}
-            </span>
-            <span
-              className={`shrink-0 rounded-md border-[0.5px] px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                PERSONALITY_BADGE_TONE[character.personality]
-              }`}
-            >
-              {character.personality}
-            </span>
-          </div>
-        </div>
-      </div>
-      <div className="text-[11px] italic text-white/80 border-t border-white/10 pt-1 leading-snug">
-        &ldquo;{quote}&rdquo;
-      </div>
-    </div>
-  );
-};
-
+/**
+ * Unified dark EventSceneModal for ALL Life Events (VIP Client, Career, School,
+ * Family, Friend, Driving, Prison, and Outcomes). Identical visual style to
+ * DangerEventModal — dark #0F1115 card, pill badge, grey story card, emoji choice rows.
+ */
 export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
   entry,
   resolvedOutcome,
@@ -110,7 +90,7 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
     setClosing(true);
     window.setTimeout(() => {
       onDismissResolved();
-    }, 175);
+    }, 100);
   };
 
   useEffect(() => {
@@ -127,65 +107,42 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
 
   if (resolvedOutcome) {
     const effects = resolvedOutcome.effects ?? [];
+    const hasNeg = effects.some((e) => !e.positive);
     return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={resolvedOutcome.title ?? 'Outcome'}
-        onClick={handleDismiss}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+      <GameModalShell
+        ariaLabel={resolvedOutcome.title ?? 'Outcome'}
+        badgeText={`${resolvedOutcome.emoji ?? '✅'} OUTCOME`}
+        badgeTone={hasNeg ? 'yellow' : 'green'}
+        title={resolvedOutcome.title ?? 'Result'}
+        onClose={onDismissResolved ? handleDismiss : undefined}
+        closeLabel="Close outcome"
+        zIndexClass="z-[72]"
       >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={`relative w-[90%] max-w-[360px] max-h-[82dvh] rounded-[20px] bg-[#FAF9F6] text-[#4A0A0E] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col pt-5 pb-5 ${
-            closing ? 'animate-choice-pop-out' : 'animate-choice-slide-up'
-          }`}
+        <GameCard accent={hasNeg ? 'amber' : 'green'} className="space-y-3 shrink-0">
+          <p className="text-[14px] text-[#E5E7EB] leading-[1.55] whitespace-normal break-words">
+            {resolvedOutcome.text}
+          </p>
+        </GameCard>
+
+        {effects.length > 0 && (
+          <div className="flex flex-wrap gap-2 shrink-0">
+            {effects.map((eff, idx) => (
+              <GamePill key={`${eff.label}_${idx}`} tone={eff.positive ? 'green' : 'red'}>
+                {eff.label}
+              </GamePill>
+            ))}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={closing}
+          onClick={handleDismiss}
+          className="relative w-full shrink-0 min-h-[48px] rounded-[14px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-white text-[15px] font-bold transition-colors mt-1"
         >
-          {/* Inset grey brick-gradient category strip */}
-          <div className="bitlife-banner h-[40px] w-full px-4 flex items-center justify-end shrink-0">
-            <span className="text-[18px] font-bold italic text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">
-              Life Event
-            </span>
-          </div>
-
-          <div className="px-6 pt-5 overflow-y-auto flex flex-col items-center text-center gap-3.5">
-            <h3 className="text-[22px] font-extrabold text-[#4A0A0E] leading-tight">
-              {resolvedOutcome.emoji ? `${resolvedOutcome.emoji} ` : ''}
-              {resolvedOutcome.title ?? 'Result'}
-            </h3>
-
-            <p className="text-[16px] text-[#4A0A0E] leading-[1.45]">
-              {resolvedOutcome.text}
-            </p>
-
-            {effects.length > 0 && (
-              <div className="w-full flex flex-wrap items-center justify-center gap-1.5">
-                {effects.map((eff) => (
-                  <span
-                    key={eff.label}
-                    className={`rounded-[4px] px-2 py-0.5 text-[12px] font-bold tabular-nums border ${
-                      eff.positive
-                        ? 'bg-[#EAF6E6] text-[#2E7D20] border-[#B6DFAA]'
-                        : 'bg-[#FDECEC] text-[#C62828] border-[#F2B8B5]'
-                    }`}
-                  >
-                    {eff.label}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={closing}
-              onClick={handleDismiss}
-              className="bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium mt-1"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      </div>
+          OK
+        </button>
+      </GameModalShell>
     );
   }
 
@@ -205,12 +162,11 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
     ? 'Family'
     : /race|car|drive|license/i.test(rawCat + ' ' + title)
     ? 'Driving'
-    : /job|work|boss|career|salary/i.test(rawCat + ' ' + title)
+    : /job|work|boss|career|salary|client|vip/i.test(rawCat + ' ' + title)
     ? 'Career'
     : 'Life Event';
 
-  const getBarFill = (val: number) =>
-    val >= 60 ? 'bg-[#4EA336]' : val >= 30 ? 'bg-[#E59A1E]' : 'bg-[#D93829]';
+  const catStyle = getCategoryAccent(categoryLabel);
 
   const handleSurpriseMe = () => {
     if (!pending.choices.length) return;
@@ -219,122 +175,97 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+    <GameModalShell
+      ariaLabel={title}
+      badgeText={`${emoji || catStyle.emoji} ${categoryLabel.toUpperCase()}`}
+      badgeTone={catStyle.tone}
+      title={title}
+      onClose={onDismissPending ? () => onDismissPending(entry.id) : undefined}
+      closeLabel="Close Event"
+      zIndexClass="z-[72]"
     >
-      <div
-        className={`relative w-[90%] max-w-[360px] max-h-[84dvh] rounded-[20px] bg-[#FAF9F6] text-[#4A0A0E] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden flex flex-col pt-5 pb-5 ${
-          closing ? 'animate-choice-pop-out' : 'animate-choice-slide-up'
-        }`}
-      >
-        {/* Inset grey brick-gradient category strip */}
-        <div className="bitlife-banner h-[40px] w-full px-4 flex items-center justify-between shrink-0">
-          {onDismissPending ? (
-            <button
-              type="button"
-              onClick={() => onDismissPending(entry.id)}
-              aria-label="Close Pop-up"
-              className="w-6 h-6 rounded-full bg-black/15 hover:bg-black/25 flex items-center justify-center text-[#4A0A0E]"
-            >
-              <X className="w-3.5 h-3.5 stroke-[2.75]" />
-            </button>
-          ) : (
-            <span className="w-6" />
-          )}
-          <span className="text-[18px] font-bold italic text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">
-            {categoryLabel}
-          </span>
-        </div>
+      {/* Unified Dark Story Card */}
+      <GameCard accent={catStyle.accent} className="space-y-3 shrink-0">
+        <p className="text-[14px] text-[#C7CDD6] leading-[1.55] whitespace-normal break-words">
+          {storyText}
+        </p>
 
-        <div className="px-6 pt-5 overflow-y-auto flex flex-col items-center text-center gap-3.5">
-          <h3 className="text-[22px] font-extrabold text-[#4A0A0E] leading-tight">
-            {emoji ? `${emoji} ` : ''}
-            {title}
-          </h3>
-
-          <p className="text-[16px] text-[#4A0A0E] leading-[1.45]">
-            {storyText}
-          </p>
-
-          <div className="text-[16px] text-[#4A0A0E] font-medium">
-            What will you do?
-          </div>
-
-          {/* Flat rectangular stat bars matching screenshot style */}
-          {friend && (
-            <div className="w-full rounded-[8px] bg-white border border-[#D4D8DE] p-2.5 text-left space-y-1.5 text-[12px]">
-              <div className="flex items-center justify-between font-bold text-[#4A0A0E]">
-                <span>{friend.name}</span>
-                <span className="text-slate-600 font-medium text-[11px]">
-                  {friend.gender} · {friend.age}y
+        {friend && (
+          <div className="pt-2 border-t border-[#2A2E38] space-y-1.5 text-[12px]">
+            <div className="flex items-center justify-between font-bold text-white">
+              <span>{friend.name}</span>
+              <span className="text-[#9AA3B2] font-medium text-[11px]">
+                {friend.gender} · {friend.age}y
+              </span>
+            </div>
+            {[
+              { label: 'Looks', val: friend.looks },
+              { label: 'Smarts', val: friend.smarts },
+              { label: 'Craziness', val: friend.craziness },
+            ].map((bar) => (
+              <div key={bar.label} className="flex items-center gap-2 text-[11.5px]">
+                <span className="w-16 text-[#C7CDD6] font-semibold shrink-0">{bar.label}</span>
+                <div className="flex-1 h-[10px] rounded-full bg-[#0F1115] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      bar.val >= 60 ? 'bg-[#22C55E]' : bar.val >= 30 ? 'bg-[#F59E0B]' : 'bg-[#EF4444]'
+                    }`}
+                    style={{ width: `${bar.val}%` }}
+                  />
+                </div>
+                <span className="w-9 text-right font-bold text-white tabular-nums shrink-0">
+                  {bar.val}%
                 </span>
               </div>
-              {[
-                { label: 'Looks', val: friend.looks },
-                { label: 'Smarts', val: friend.smarts },
-                { label: 'Craziness', val: friend.craziness },
-              ].map((bar) => (
-                <div key={bar.label} className="flex items-center gap-2 text-[11.5px]">
-                  <span className="w-16 text-[#111827] font-bold shrink-0">{bar.label}</span>
-                  <div className="flex-1 h-[12px] rounded-[2px] bg-[#E2E5E9] overflow-hidden">
-                    <div
-                      className={`h-full transition-[width] duration-300 ${getBarFill(bar.val)}`}
-                      style={{ width: `${bar.val}%` }}
-                    />
-                  </div>
-                  <span className="w-8 text-right font-bold text-[#111827] tabular-nums">
-                    {bar.val}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Stacked crisp blue buttons with subtle grey bottom lip shadow */}
-          <div className="w-full flex flex-col gap-2.5">
-            {pending.choices.map((c) => {
-              const hasHighRisk = Boolean(c.deathRisk && c.deathRisk >= 15);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  disabled={closing}
-                  onClick={() => onSelectChoice(entry.id, c.id)}
-                  className={
-                    hasHighRisk
-                      ? 'w-full min-h-[46px] rounded-[6px] bg-[#C62828] hover:bg-[#AD1F1F] text-white px-4 py-2.5 text-[16px] font-medium shadow-[0_3px_0_#9E9EA4] active:translate-y-[2px] transition-all flex flex-col items-center justify-center leading-tight'
-                      : 'bitlife-choice-btn w-full min-h-[46px] px-4 py-2.5 text-[16px] font-medium flex flex-col items-center justify-center leading-tight'
-                  }
-                >
-                  <span>{c.label}</span>
-                  {(c.deathRisk || c.jailRisk) && (
-                    <span className="text-[11px] font-semibold leading-none mt-1 text-white/90">
-                      {c.deathRisk ? `⚠️ ${c.deathRisk}% Death` : ''}
-                      {c.deathRisk && c.jailRisk ? ' · ' : ''}
-                      {c.jailRisk ? `🚓 ${c.jailRisk}% Jail` : ''}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            ))}
           </div>
+        )}
+      </GameCard>
 
-          {/* Underlined blue "Surprise me!" link with dice */}
-          <button
-            type="button"
-            onClick={handleSurpriseMe}
-            className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[#0F77CE] hover:text-[#0C66B3] underline mt-1"
-          >
-            <Dices className="w-4 h-4 no-underline" />
-            <span>Surprise me!</span>
-          </button>
-        </div>
+      {/* Section Title */}
+      <div className="mt-1 text-[16px] font-bold text-white leading-[1.35] shrink-0">
+        Choose Your Response
       </div>
-    </div>
+
+      {/* Unified Dark Choice Rows */}
+      <div className="flex flex-col gap-3 shrink-0">
+        {pending.choices.map((c) => {
+          const hasHighRisk = Boolean(c.deathRisk && c.deathRisk >= 15);
+          const hasAnyRisk = Boolean(c.deathRisk || c.jailRisk);
+          const riskPill = c.deathRisk
+            ? `${c.deathRisk}% Death`
+            : c.jailRisk
+            ? `${c.jailRisk}% Jail`
+            : 'Choose';
+          const riskTone: GamePillTone = hasHighRisk
+            ? 'red'
+            : hasAnyRisk
+            ? 'orange'
+            : 'neutral';
+
+          return (
+            <GameChoiceRow
+              key={c.id}
+              icon={getChoiceIcon(c.label, hasHighRisk)}
+              title={c.label}
+              subtitle={hasAnyRisk ? 'Proceed carefully — carries real risk.' : undefined}
+              pillText={riskPill}
+              pillTone={riskTone}
+              disabled={closing}
+              onClick={() => onSelectChoice(entry.id, c.id)}
+            />
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={handleSurpriseMe}
+        className="relative w-full shrink-0 mt-1 py-3 rounded-[14px] bg-[#14171E] hover:bg-[#1F232E] border border-[#2A2E38] inline-flex items-center justify-center gap-2 text-[13px] font-semibold text-[#9AA3B2] hover:text-white transition-colors"
+      >
+        <Dices className="w-4 h-4" />
+        <span>Surprise me</span>
+      </button>
+    </GameModalShell>
   );
 };
-
-

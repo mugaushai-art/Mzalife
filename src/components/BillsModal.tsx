@@ -97,6 +97,14 @@ export const BillsModal: React.FC<BillsModalProps> = ({
             </span>
             <span className="text-[#F87171] shrink-0 whitespace-nowrap">-{formatRand(receipt.transport)}</span>
           </div>
+          {(receipt.protection ?? 0) > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-rose-200/90 font-sans min-w-0 truncate">
+                🛡️ Security &amp; Protection
+              </span>
+              <span className="text-[#F87171] shrink-0 whitespace-nowrap">-{formatRand(receipt.protection!)}</span>
+            </div>
+          )}
 
           <div className="h-px bg-white/15 my-1" />
 

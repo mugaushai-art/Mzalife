@@ -22,7 +22,7 @@ export interface SituationCharacter {
   race: FiftyRace;
   personality: FiftyPersonality;
   traitsLabel?: string;
-  mood?: 'Happy' | 'Angry' | 'Sad' | 'Neutral' | 'Stressed' | 'Calm';
+  mood?: 'Happy' | 'Angry' | 'Sad' | 'Neutral' | 'Stressed' | 'Calm' | 'Depressed' | 'Anxious';
   speechLine?: string;
   appearance: CharacterAppearance;
 }

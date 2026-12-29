@@ -11,6 +11,17 @@ import {
 import { CharacterPortrait } from './CharacterPortrait';
 import { getActiveLifestyleHeaderData } from '../game/storylineEngine';
 import { resolveEarnedAcademicInfo } from '../game/academicBursaryAndSrc';
+import { buildPlayerIndividualProfile } from '../game/npcStatsSystem';
+import {
+  BODYGUARD_TIERS,
+  type BodyguardTier,
+  calculateDangerBreakdown,
+  ensureDangerState,
+  isHighOfficeSim,
+  PROTECTION_ITEMS,
+  type ProtectionItemId,
+} from '../game/dangerAndThreatSystem';
+import { GameCard, GamePill } from './shared/GameModalUI';
 
 interface ProfileModalProps {
   sim: SimState;
@@ -25,6 +36,10 @@ interface ProfileModalProps {
   achievementsTotalOverride?: number;
   onStartRehab: () => void;
   onAttendNA: () => void;
+  onHireBodyguards?: (tier: BodyguardTier) => void;
+  onToggleProtection?: (itemId: ProtectionItemId) => void;
+  onToggleLayLow?: () => void;
+  onOpenPendingDanger?: () => void;
   onClose: () => void;
 }
 
@@ -47,6 +62,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   achievementsTotalOverride,
   onStartRehab,
   onAttendNA,
+  onHireBodyguards,
+  onToggleProtection,
+  onToggleLayLow,
+  onOpenPendingDanger,
   onClose,
 }) => {
   const traits = ensureBirthTraits(sim);
@@ -296,6 +315,329 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           ))}
         </div>
+
+        {/* Individual Personality Traits & Extended Core Stats (matching NPC profiles) */}
+        {(() => {
+          const pProf = buildPlayerIndividualProfile({
+            name: sim.name,
+            age: sim.age,
+            gender: sim.gender,
+            stressLevel: sim.stressLevel,
+            stress: sim.stress,
+            stats: sim.stats,
+            drugAddiction: bars.hardDrug,
+            alcoholAddiction: bars.alcohol,
+            gamblingAddiction: bars.gambling,
+          });
+          const extRows: { label: string; val: number; invert?: boolean }[] = [
+            { label: 'Mental Health', val: pProf.coreStats.mentalHealth },
+            { label: 'Energy', val: pProf.coreStats.energy },
+            { label: 'Discipline', val: pProf.coreStats.discipline },
+            { label: 'Kindness', val: pProf.coreStats.kindness },
+            { label: 'Jealousy', val: pProf.coreStats.jealousy, invert: true },
+            { label: 'Ambition', val: pProf.coreStats.ambition },
+          ];
+          if (sim.age >= 16) {
+            extRows.push({ label: 'Fertility', val: pProf.coreStats.fertility });
+          }
+          return (
+            <GameCard className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[16px] font-bold text-white leading-[1.35]">
+                  Personality &amp; Mental Stats
+                </div>
+                <GamePill tone="neutral">Mood: {pProf.mood}</GamePill>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {pProf.traitTags.map((tag) => (
+                  <GamePill key={tag} tone="neutral">
+                    {tag}
+                  </GamePill>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                {extRows.map((row) => (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex justify-between text-[#9AA3B2] font-semibold">
+                      <span>{row.label}</span>
+                      <span className="font-mono tabular-nums text-white">{row.val}%</span>
+                    </div>
+                    <div className="h-[6px] rounded-full bg-[#0F1115] border border-[#2A2E38] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${barTone(row.invert ? 100 - row.val : row.val)}`}
+                        style={{ width: `${Math.max(0, Math.min(100, row.val))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {pProf.mentalHealthState.conditions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[12px] text-[#9AA3B2]">Conditions:</span>
+                  {pProf.mentalHealthState.conditions.map((cond) => (
+                    <GamePill key={cond} tone="orange">
+                      {cond}
+                    </GamePill>
+                  ))}
+                </div>
+              )}
+            </GameCard>
+          );
+        })()}
+
+        {/* Danger, Threats, Enemies & Protection System */}
+        {(() => {
+          const danger = calculateDangerBreakdown(sim, netWorth);
+          const ds = ensureDangerState(sim);
+          const activeEnemies = ds.enemies.filter((e) => e.active);
+          const highOffice = isHighOfficeSim(sim);
+          const activeProtLabels: string[] = [];
+          if (ds.protection.bodyguardTier !== 'none' && ds.protection.bodyguardsAlive > 0) {
+            activeProtLabels.push(`${ds.protection.bodyguardsAlive} Bodyguard${ds.protection.bodyguardsAlive > 1 ? 's' : ''}`);
+          }
+          if (ds.protection.secureEstate) activeProtLabels.push('Secure Estate');
+          if (ds.protection.armouredCar) activeProtLabels.push('Armoured Car');
+          if (ds.protection.firearmLicence) activeProtLabels.push('Firearm Licence');
+          if (ds.protection.guardDogs) activeProtLabels.push('Guard Dogs');
+          if (ds.protection.cctv) activeProtLabels.push('CCTV');
+          if (ds.protection.panicButton) activeProtLabels.push('Panic Button');
+          if (highOffice && ds.protection.sapsProtection) activeProtLabels.push('SAPS VIP');
+          if (ds.protection.layingLow) activeProtLabels.push('Laying Low');
+
+          const dangerBarColor =
+            danger.totalDanger >= 75
+              ? 'bg-red-500'
+              : danger.totalDanger >= 50
+              ? 'bg-orange-500'
+              : danger.totalDanger >= 30
+              ? 'bg-amber-400'
+              : 'bg-emerald-500';
+
+          const dangerPillTone =
+            danger.totalDanger >= 60
+              ? 'red'
+              : danger.totalDanger >= 40
+              ? 'orange'
+              : danger.totalDanger >= 20
+              ? 'yellow'
+              : 'green';
+
+          return (
+            <GameCard accent={danger.totalDanger >= 40 ? 'red' : 'none'} className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[16px] font-bold text-white leading-[1.35]">
+                  ⚠️ Danger &amp; Security
+                </div>
+                <GamePill tone={dangerPillTone}>
+                  {danger.riskCategory} · {danger.totalDanger}%
+                </GamePill>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[13px] font-semibold">
+                  <span className="text-[#C7CDD6]">Danger Level</span>
+                  <span className="font-mono tabular-nums text-white">{danger.totalDanger} / 100</span>
+                </div>
+                <div className="h-[6px] rounded-full bg-[#0F1115] border border-[#2A2E38] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${dangerBarColor}`}
+                    style={{ width: `${Math.max(0, Math.min(100, danger.totalDanger))}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[12px] text-[#9AA3B2]">
+                  <span>Base Risk: {danger.baseDanger} · Protection: -{danger.protectionReduction}</span>
+                  <span className="font-semibold text-[#22C55E] tabular-nums">
+                    {formatRand(danger.monthlyProtectionCost)}/mo
+                  </span>
+                </div>
+              </div>
+
+              {/* Unresolved Danger Modal Resume Trigger */}
+              {ds.pendingEvent && onOpenPendingDanger && (
+                <button
+                  type="button"
+                  onClick={onOpenPendingDanger}
+                  className="w-full rounded-[14px] bg-[#1F232E] hover:bg-[#262B38] border border-[#2A2E38] border-l-[3px] border-l-[#EF4444] p-3 text-left flex items-center justify-between gap-2 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-semibold text-white truncate">
+                      {ds.pendingEvent.title}
+                    </div>
+                    <div className="text-[12px] text-[#9AA3B2]">
+                      Tap to respond to active threat event
+                    </div>
+                  </div>
+                  <GamePill tone="red">Respond</GamePill>
+                </button>
+              )}
+
+              {/* Active Threats */}
+              {ds.activeThreats.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="text-[12px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                    Active Threats
+                  </div>
+                  {ds.activeThreats.map((t) => (
+                    <div
+                      key={t.id}
+                      className="rounded-[14px] bg-[#1F232E] border border-[#2A2E38] border-l-[3px] border-l-[#EF4444] p-3 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-semibold text-white">{t.title}</span>
+                        <GamePill tone={t.severity === 'Low' ? 'yellow' : t.severity === 'Medium' ? 'orange' : 'red'}>
+                          {t.severity}
+                        </GamePill>
+                      </div>
+                      <div className="text-[12px] text-[#9AA3B2]">
+                        Stage {t.stage}/3 · Suspect: {t.enemyName}
+                        {t.reportedToPolice ? ' · Reported to SAPS' : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-[13px] text-[#9AA3B2]">
+                  No active threats right now. Keep your guard up if your fame, wealth, or enemies rise.
+                </div>
+              )}
+
+              {/* Active Enemies */}
+              {activeEnemies.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[12px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                    Enemies ({activeEnemies.length})
+                  </div>
+                  <div className="space-y-2">
+                    {activeEnemies.slice(0, 4).map((e) => (
+                      <div
+                        key={e.id}
+                        className="rounded-[14px] bg-[#1F232E] border border-[#2A2E38] p-3 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-white">
+                            {e.name} ({e.role})
+                          </span>
+                          <GamePill tone={e.threatLevel === 'Low' ? 'yellow' : e.threatLevel === 'Medium' ? 'orange' : 'red'}>
+                            {e.threatLevel}
+                          </GamePill>
+                        </div>
+                        <div className="text-[12px] text-[#9AA3B2] leading-[1.4]">{e.reason}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Active Investigation & Aftermath */}
+              {ds.activeInvestigation && !ds.activeInvestigation.resolved && (
+                <div className="rounded-[14px] bg-[#1F232E] border border-[#2A2E38] border-l-[3px] border-l-[#3B82F6] px-3 py-2.5 text-[12px] text-[#C7CDD6]">
+                  🚓 {ds.activeInvestigation.title} ({ds.activeInvestigation.progressPct}%)
+                </div>
+              )}
+              {ds.partnerWantsMove && sim.partner && (
+                <div className="rounded-[14px] bg-[#1F232E] border border-[#2A2E38] border-l-[3px] border-l-[#F59E0B] px-3 py-2.5 text-[12px] text-[#C7CDD6]">
+                  💔 Your partner is scared after the attack and wants to move to a safer home.
+                </div>
+              )}
+              {ds.mentalConditions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[12px] text-[#9AA3B2]">Aftermath:</span>
+                  {ds.mentalConditions.map((cond) => (
+                    <GamePill key={cond} tone="red">
+                      {cond}
+                    </GamePill>
+                  ))}
+                </div>
+              )}
+
+              {/* Protection Summary & Controls */}
+              <div className="space-y-2.5 pt-2 border-t border-[#2A2E38]">
+                <div className="text-[12px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                  Protection: {activeProtLabels.length > 0 ? activeProtLabels.join(', ') : 'None'}
+                </div>
+
+                {onHireBodyguards && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {BODYGUARD_TIERS.map((tier) => {
+                      const active = ds.protection.bodyguardTier === tier.id;
+                      return (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          disabled={!sim.alive}
+                          onClick={() => onHireBodyguards(tier.id)}
+                          className={`rounded-[14px] border px-3 py-2.5 text-left transition-colors ${
+                            active
+                              ? 'bg-[#1F232E] border-[#22C55E]/60 text-white'
+                              : 'bg-[#1F232E] border-[#2A2E38] text-white/90 hover:bg-[#262B38]'
+                          }`}
+                        >
+                          <div className="text-[12px] font-semibold truncate">{tier.label}</div>
+                          <div className="text-[11px] text-[#9AA3B2] mt-0.5 tabular-nums">
+                            {tier.monthlyCost > 0
+                              ? `${formatRand(tier.monthlyCost)}/mo · -${tier.dangerReduction}`
+                              : 'Free'}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {onToggleProtection && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {PROTECTION_ITEMS.filter((i) => !i.politicianOnly || highOffice).map((item) => {
+                      const on = ds.protection[item.id];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={!sim.alive}
+                          onClick={() => onToggleProtection(item.id)}
+                          className={`rounded-[14px] border px-3 py-2.5 text-left transition-colors ${
+                            on
+                              ? 'bg-[#1F232E] border-[#22C55E]/60 text-white'
+                              : 'bg-[#1F232E] border-[#2A2E38] text-white/90 hover:bg-[#262B38]'
+                          }`}
+                        >
+                          <div className="text-[12px] font-semibold truncate">
+                            {item.icon} {item.label.split(' ')[0]} {item.label.split(' ')[1] ?? ''}
+                          </div>
+                          <div className="text-[11px] text-[#9AA3B2] mt-0.5 tabular-nums">
+                            {on
+                              ? `Active (-${item.dangerReduction})`
+                              : item.oneTimeCost > 0
+                              ? `${formatRand(item.oneTimeCost)} · -${item.dangerReduction}`
+                              : item.monthlyCost > 0
+                              ? `${formatRand(item.monthlyCost)}/mo · -${item.dangerReduction}`
+                              : `Free · -${item.dangerReduction}`}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {onToggleLayLow && (
+                  <button
+                    type="button"
+                    disabled={!sim.alive}
+                    onClick={onToggleLayLow}
+                    className={`w-full rounded-[14px] border px-3 py-2.5 text-[13px] font-semibold transition-colors ${
+                      ds.protection.layingLow
+                        ? 'bg-[#1F232E] border-[#F59E0B]/60 text-white'
+                        : 'bg-[#1F232E] border-[#2A2E38] text-white/90 hover:bg-[#262B38]'
+                    }`}
+                  >
+                    {ds.protection.layingLow
+                      ? '🕶️ Laying Low Active (-14 Danger) · Resume Public Life'
+                      : '🕶️ Lay Low / Stay Out of Spotlight (-14 Danger)'}
+                  </button>
+                )}
+              </div>
+            </GameCard>
+          );
+        })()}
 
         {/* Street, Lifestyle & Vitals (moved off main screen) */}
         <div className="rounded-2xl bg-[#161A24] border border-white/10 p-4 space-y-3">

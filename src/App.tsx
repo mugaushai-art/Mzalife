@@ -125,6 +125,14 @@ import { BankingModal } from './components/BankingModal';
 import { TuckShopModal } from './components/TuckShopModal';
 import { getRollingSkillTier } from './game/tuckShopAndStash';
 import { ProfileModal } from './components/ProfileModal';
+import { DangerEventModal } from './components/DangerEventModal';
+import { DangerExpositionModal } from './components/DangerExpositionModal';
+import {
+  advanceDangerExposition,
+  commitDangerExposition,
+  createDangerExpositionSession,
+  type DangerExpositionSession,
+} from './game/dangerExpositionEngine';
 import { AddictionStoryModal } from './components/AddictionStoryModal';
 import {
   attendNAMeeting,
@@ -152,7 +160,24 @@ import {
   GadgetStoreModal,
   MobilePhoneOSModal,
 } from './components/DevicesAndGadgetStoreModal';
-import { WorkplaceHubModal } from './components/WorkplaceHubModal';
+import { WorkplaceHubModal, type WorkplaceTab } from './components/WorkplaceHubModal';
+import { OfficeInterviewModal } from './components/OfficeInterviewModal';
+import { BackToSectionButton } from './components/shared/BackToSectionButton';
+import {
+  type LifeSectionId,
+  getFloatingPillarShortcuts,
+  getSectionButtonMeta,
+  inferSectionIdFromAction,
+  loadHiddenShortcuts,
+  loadLastSectionTabs,
+  resolveLogSectionId,
+  saveHiddenShortcuts,
+  saveLastSectionTabs,
+} from './game/lifeSections';
+import {
+  createOfficeInterviewSession,
+  type OfficeInterviewSession,
+} from './game/officeInterviewEngine';
 import { hasComputer, hasSocialMediaAccess } from './game/devicesAndWorkplace';
 import { SaveManager } from './core/SaveManager';
 import { centsToWholeRands } from './core/TransactionEngine';
@@ -259,6 +284,10 @@ import {
   fireBusinessStaff,
   formatAgeLabel,
   formatRand,
+  hirePlayerBodyguards,
+  resolvePlayerDangerChoice,
+  togglePlayerLayLow,
+  togglePlayerProtectionItem,
   acceptAppliedCourse,
   applyForCourse,
   applyForQualifiedJob,
@@ -298,6 +327,7 @@ import {
   manageOwnedBusiness,
   MarketRuntimeState,
   meetNewPerson,
+  performDeepRelationshipAction,
   migrateWorldStateFromV06ToV07,
   NewsArticle,
   normalizeOwnedBusiness,
@@ -638,6 +668,7 @@ function migrateSavedState(raw: string): SimState | null {
       murderCount: typeof parsed.murderCount === 'number' ? parsed.murderCount : 0,
       wantedStars: typeof parsed.wantedStars === 'number' ? parsed.wantedStars : 0,
       revengeThreats: Array.isArray(parsed.revengeThreats) ? parsed.revengeThreats : [],
+      dangerState: parsed.dangerState ?? undefined,
       activeCourtCase: parsed.activeCourtCase ?? null,
       pendingBabyPrompt: parsed.pendingBabyPrompt ?? null,
       jobMonthsWorked: typeof parsed.jobMonthsWorked === 'number' ? parsed.jobMonthsWorked : 0,
@@ -948,10 +979,12 @@ interface LifeLogEntriesProps {
   visibleLogLimit: number;
   languageMode: GameLanguageMode;
   onShowOlder: () => void;
+  sim: SimState;
+  onOpenSection: (sectionId: LifeSectionId) => void;
 }
 
 const LifeLogEntries = memo<LifeLogEntriesProps>(
-  ({ logs, visibleLogLimit, languageMode, onShowOlder }) => {
+  ({ logs, visibleLogLimit, languageMode, onShowOlder, sim, onOpenSection }) => {
     const { totalUnique, hiddenCount, grouped } = useMemo(() => {
       const rawCleaned = cleanAchievementSpamFromLogs(logs);
       const seenIds = new Set<string>();
@@ -1002,18 +1035,33 @@ const LifeLogEntries = memo<LifeLogEntriesProps>(
                 .replace(/^Age:?\s*\d+\s*(?:years?|months?)(?:[,\s]+\d+\s*months?)?\s*[:\-]\s*/i, '')
                 .replace(/^Age [^:\-]+[:\-]\s*/, '')
                 .trim();
+              const resolvedSection = resolveLogSectionId(entry);
+              const pill = resolvedSection
+                ? getSectionButtonMeta(sim, resolvedSection, entry.workplaceTag)
+                : null;
               return (
-                <p
-                  key={entry.id}
-                  data-storyline-log={entry.isStorylineThread ? 'true' : undefined}
-                  className="text-[15px] font-normal leading-[1.45] text-[#666666] text-left min-w-0 break-words [overflow-wrap:anywhere] mb-[4px] last:mb-0 lifelog-entry"
-                >
-                  <SlangText
-                    text={strippedEvent}
-                    languageMode={languageMode}
-                    darkSurface={false}
-                  />
-                </p>
+                <div key={entry.id} className="mb-[6px] last:mb-0 lifelog-entry">
+                  <p
+                    data-storyline-log={entry.isStorylineThread ? 'true' : undefined}
+                    className="text-[15px] font-normal leading-[1.45] text-[#666666] text-left min-w-0 break-words [overflow-wrap:anywhere] lifelog-entry"
+                  >
+                    <SlangText
+                      text={strippedEvent}
+                      languageMode={languageMode}
+                      darkSurface={false}
+                    />
+                  </p>
+                  {pill && (
+                    <div className="mt-1">
+                      <BackToSectionButton
+                        sectionId={pill.sectionId}
+                        emoji={pill.emoji}
+                        label={pill.label}
+                        onOpen={onOpenSection}
+                      />
+                    </div>
+                  )}
+                </div>
               );
             })}
           </section>
@@ -1089,10 +1137,12 @@ export default function App() {
   const [tutorialVisible, setTutorialVisible] = useState(false);
   const [occupationHubMode, setOccupationHubMode] = useState<'HUB' | 'FREELANCE' | null>(null);
   const [livingSocietyConfig, setLivingSocietyConfig] = useState<{
-    category: SocietyCategoryId | 'RECOMMENDED';
+    category: SocietyCategoryId | 'RECOMMENDED' | 'GRID';
     targetContactId?: string;
   } | null>(null);
   const [farmingHubOpen, setFarmingHubOpen] = useState(false);
+  const [dangerDismissedEventId, setDangerDismissedEventId] = useState<string | null>(null);
+  const [dangerExposition, setDangerExposition] = useState<DangerExpositionSession | null>(null);
   const [choiceBoxOpen, setChoiceBoxOpen] = useState(false);
   const [socialMediaOpen, setSocialMediaOpen] = useState(false);
   const [editNameOpen, setEditNameOpen] = useState(false);
@@ -1169,6 +1219,32 @@ export default function App() {
   const [computerOpen, setComputerOpen] = useState(false);
   const [deviceRequiredKind, setDeviceRequiredKind] = useState<'social' | 'computer' | null>(null);
   const [workplaceOpen, setWorkplaceOpen] = useState(false);
+  const [hiddenShortcuts, setHiddenShortcuts] = useState<LifeSectionId[]>(() =>
+    loadHiddenShortcuts()
+  );
+  const [lastSectionTabs, setLastSectionTabs] = useState<Partial<Record<LifeSectionId, string>>>(() =>
+    loadLastSectionTabs()
+  );
+  const [lastWorkplaceTab, setLastWorkplaceTabState] = useState<WorkplaceTab>(() => {
+    const saved = loadLastSectionTabs().work;
+    return (saved as WorkplaceTab) || 'BOSS';
+  });
+  const setLastWorkplaceTab = useCallback((nextTab: WorkplaceTab) => {
+    setLastWorkplaceTabState(nextTab);
+    setLastSectionTabs((prev) => {
+      const updated = { ...prev, work: nextTab };
+      saveLastSectionTabs(updated);
+      return updated;
+    });
+  }, []);
+  const rememberSectionTab = useCallback((sectionId: LifeSectionId, tabKey: string) => {
+    setLastSectionTabs((prev) => {
+      const updated = { ...prev, [sectionId]: tabKey };
+      saveLastSectionTabs(updated);
+      return updated;
+    });
+  }, []);
+  const [officeInterviewSession, setOfficeInterviewSession] = useState<OfficeInterviewSession | null>(null);
   const [worldOpen, setWorldOpen] = useState(false);
   const [bankingOpen, setBankingOpen] = useState(false);
   const [investmentsOpen, setInvestmentsOpen] = useState(false);
@@ -1662,7 +1738,9 @@ export default function App() {
     Boolean(sim.pendingBusinessDrama) ||
     Boolean(sim.pendingBusinessWar) ||
     Boolean(sim.pendingBrokerEvent) ||
-    Boolean(sim.pendingAuditEvent);
+    Boolean(sim.pendingAuditEvent) ||
+    Boolean(sim.dangerState?.pendingEvent) ||
+    Boolean(dangerExposition);
 
   // Prevent background scrolling when any full-screen modal is open
   useEffect(() => {
@@ -1793,8 +1871,11 @@ export default function App() {
         character?: SituationCharacter;
         explicitEffects?: EffectBadge[];
         returnToLifeLog?: boolean;
+        sectionId?: LifeSectionId;
       }
     ) => {
+      const resolvedActionSection =
+        opts.sectionId ?? inferSectionIdFromAction(opts.actionLabel, opts.resultText) ?? undefined;
       const hasNewPendingChoice = nextSim.logs.some(
         (item) => Boolean(item.pendingChoice) && !prevSim.logs.some((p) => p.id === item.id)
       );
@@ -1845,16 +1926,26 @@ export default function App() {
               text: `${agePrefix}: You did ${opts.actionLabel} - ${opts.resultText}`,
               tone: opts.tone ?? 'normal',
               effects: effects.length > 0 ? effects : undefined,
+              sectionId: resolvedActionSection,
+              workplaceTag: resolvedActionSection === 'work' && nextSim.job ? (nextSim.job.workplace || 'Work') : undefined,
             },
           ],
         };
-      } else if (effects.length > 0) {
+      } else {
         const lastIdx = nextSim.logs.length - 1;
         const lastEntry = nextSim.logs[lastIdx];
-        if (lastEntry && (!lastEntry.effects || lastEntry.effects.length === 0)) {
-          const updatedLogs = [...nextSim.logs];
-          updatedLogs[lastIdx] = { ...lastEntry, effects };
-          finalNext = { ...nextSim, logs: updatedLogs };
+        if (lastEntry) {
+          const needsEffects = effects.length > 0 && (!lastEntry.effects || lastEntry.effects.length === 0);
+          const needsSection = Boolean(resolvedActionSection && !lastEntry.sectionId);
+          if (needsEffects || needsSection) {
+            const updatedLogs = [...nextSim.logs];
+            updatedLogs[lastIdx] = {
+              ...lastEntry,
+              ...(needsEffects ? { effects } : {}),
+              ...(needsSection ? { sectionId: resolvedActionSection } : {}),
+            };
+            finalNext = { ...nextSim, logs: updatedLogs };
+          }
         }
       }
 
@@ -3110,6 +3201,79 @@ export default function App() {
                   visibleLogLimit={visibleLogLimit}
                   languageMode={languageMode}
                   onShowOlder={handleShowOlderLogs}
+                  sim={sim}
+                  onOpenSection={(sectionId) => {
+                    setPrisonOpen(false);
+                    closeAllModals(false);
+                    switch (sectionId) {
+                      case 'work':
+                        if (sim.job) setWorkplaceOpen(true);
+                        else {
+                          setShowOtherJobs(true);
+                          setActiveTab('JOB');
+                        }
+                        break;
+                      case 'activities':
+                        setLivingSocietyConfig({ category: 'GRID' });
+                        break;
+                      case 'threats':
+                        setInfoOpen(true);
+                        break;
+                      case 'school':
+                        setActiveTab('SCHOOL');
+                        break;
+                      case 'football':
+                        if (sim.job && /football|soccer|psl|athlete/i.test(sim.job.title)) {
+                          setSoccerCareerOpen(true);
+                        } else {
+                          setFootballOpen(true);
+                        }
+                        break;
+                      case 'music':
+                        rememberSectionTab('music', 'music');
+                        setRealWorldHub('music');
+                        break;
+                      case 'gym':
+                        rememberSectionTab('gym', 'PHYSICAL_HEALTH');
+                        setLivingSocietyConfig({ category: 'PHYSICAL_HEALTH' });
+                        break;
+                      case 'dating': {
+                        const savedTab = lastSectionTabs.dating;
+                        setLivingSocietyConfig({
+                          category: savedTab === 'MARRIAGE' ? 'MARRIAGE' : 'DATING',
+                        });
+                        break;
+                      }
+                      case 'family':
+                        setActiveTab('RELATIONSHIPS');
+                        break;
+                      case 'clinic':
+                        rememberSectionTab('clinic', 'PHYSICAL_HEALTH');
+                        setLivingSocietyConfig({ category: 'PHYSICAL_HEALTH' });
+                        break;
+                      case 'shop':
+                        setShoppingOpen(true);
+                        break;
+                      case 'home':
+                        setHomeOpen(true);
+                        break;
+                      case 'business':
+                        rememberSectionTab('business', 'business');
+                        setRealWorldHub('business');
+                        break;
+                      case 'courses':
+                        setCoursesOpen(true);
+                        break;
+                      case 'church':
+                        rememberSectionTab('church', 'CULTURE_AND_SPIRITUALITY');
+                        setLivingSocietyConfig({ category: 'CULTURE_AND_SPIRITUALITY' });
+                        break;
+                      case 'police':
+                        rememberSectionTab('police', 'CRIME_AND_CONSEQUENCES');
+                        setLivingSocietyConfig({ category: 'CRIME_AND_CONSEQUENCES' });
+                        break;
+                    }
+                  }}
                 />
 
                 {!sim.alive && (
@@ -4854,6 +5018,18 @@ export default function App() {
               });
             }}
             onDeepRelationshipAction={(personId, action) => {
+              if (action === 'support_mental' || action === 'fund_therapy') {
+                const res = performDeepRelationshipAction(sim, personId, action);
+                if (!res.ok) return { ok: false, msg: res.msg };
+                finishAction(sim, res.state, {
+                  actionLabel: action === 'fund_therapy' ? 'Fund Therapy Session' : 'Support Mentally',
+                  resultText: res.msg,
+                  emoji: action === 'fund_therapy' ? '🩺' : '🫂',
+                  title: action === 'fund_therapy' ? 'Therapy Funded' : 'Emotional Support',
+                  tone: 'good',
+                });
+                return { ok: true, msg: res.msg };
+              }
               const res = runUniversalAction({
                 category: 'deep_rel',
                 actionId: action,
@@ -5014,16 +5190,44 @@ export default function App() {
           </main>
         )}
 
-        {/* [3] STATS SECTION - PURE BLACK #000000 WITH FLAT COLOR-CODED BAR GRAPHS */}
+        {/* [3] SHORTCUT PILLS ROW (OWN ROW ABOVE STATS) + STATS SECTION */}
         {!activeJobTrial && activeTab === 'LOG' && !(prisonOpen && sim.prison?.inPrison && sim.alive) && (
-          <section className="px-3 py-2 border-t border-[#1F2937] shrink-0 bg-[#000000] text-[#FFFFFF]">
+          <section className="px-3 pt-2 pb-2 border-t border-[#1F2937] shrink-0 bg-[#000000] text-[#FFFFFF] space-y-2">
+            {sim.alive && (
+              <div className="flex items-center gap-2">
+                {getFloatingPillarShortcuts(sim, hiddenShortcuts).map((sc) => (
+                  <BackToSectionButton
+                    key={sc.sectionId}
+                    sectionId={sc.sectionId}
+                    emoji={sc.emoji}
+                    label={sc.label}
+                    onOpen={(sectionId) => {
+                      setPrisonOpen(false);
+                      closeAllModals(false);
+                      if (sectionId === 'work') {
+                        if (sim.job) setWorkplaceOpen(true);
+                        else {
+                          setShowOtherJobs(true);
+                          setActiveTab('JOB');
+                        }
+                      } else if (sectionId === 'school') {
+                        setActiveTab('SCHOOL');
+                      } else {
+                        setLivingSocietyConfig({ category: 'GRID' });
+                      }
+                    }}
+                    className="py-1 px-3 text-[12px]"
+                  />
+                ))}
+              </div>
+            )}
             <div className="space-y-1.5">
               {statMeters.map((m) => {
                 const pct = Math.max(0, Math.min(100, Math.round(m.value)));
                 return (
                 <div key={m.label} className="flex items-center gap-2.5 text-[12.5px] leading-none">
-                  <span className="w-[100px] shrink-0 font-bold text-[#FFFFFF] flex items-center justify-between pr-0.5">
-                    <span>{m.label}</span>
+                  <span className="w-[104px] shrink-0 font-bold text-[#FFFFFF] flex items-center justify-between pr-0.5 whitespace-nowrap">
+                    <span className="whitespace-nowrap">{m.label}</span>
                     <span aria-hidden="true" className="text-[13px]">{getStatMoodEmoji(m.label, pct)}</span>
                   </span>
                   <div className="flex-1 h-[13px] rounded-[2px] overflow-hidden bg-[#23272E]">
@@ -5629,12 +5833,97 @@ export default function App() {
             setNotice(`🤝 ${res.msg}`);
             soundFX.playSuccessChord();
           }}
+          onHireBodyguards={(tier) => {
+            const res = hirePlayerBodyguards(sim, tier);
+            if (!res.ok) {
+              setNotice(res.msg);
+              soundFX.playWarningTone();
+              return;
+            }
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(`🛡️ ${res.msg}`);
+            soundFX.playSuccessChord();
+          }}
+          onToggleProtection={(itemId) => {
+            const res = togglePlayerProtectionItem(sim, itemId);
+            if (!res.ok) {
+              setNotice(res.msg);
+              soundFX.playWarningTone();
+              return;
+            }
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(`🔒 ${res.msg}`);
+            soundFX.playSuccessChord();
+          }}
+          onToggleLayLow={() => {
+            const res = togglePlayerLayLow(sim);
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(`🕶️ ${res.msg}`);
+          }}
+          onOpenPendingDanger={() => {
+            setDangerDismissedEventId(null);
+            setInfoOpen(false);
+          }}
           onClose={() => setInfoOpen(false)}
         />
       )}
 
+      {/* DANGER, WARNING & ATTACK EVENT MODAL */}
+      {sim.dangerState?.pendingEvent &&
+        !dangerExposition &&
+        sim.dangerState.pendingEvent.id !== dangerDismissedEventId &&
+        sim.alive && (
+        <DangerEventModal
+          event={sim.dangerState.pendingEvent}
+          onClose={() => setDangerDismissedEventId(sim.dangerState?.pendingEvent?.id ?? null)}
+          onChoose={(choiceId) => {
+            const ev = sim.dangerState?.pendingEvent;
+            if (ev && (ev.kind === 'warning' || ev.kind === 'small_incident')) {
+              setDangerDismissedEventId(null);
+              setDangerExposition(createDangerExpositionSession(sim, ev, choiceId));
+              return;
+            }
+            const res = resolvePlayerDangerChoice(sim, choiceId);
+            setDangerDismissedEventId(null);
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(res.died ? `💀 ${res.msg}` : `⚠️ ${res.msg}`);
+            if (res.died) soundFX.playWarningTone();
+            setActiveTab('LOG');
+            scrollLogToBottom();
+          }}
+        />
+      )}
+
+      {/* MULTI-STEP DANGER EXPOSITION CHAIN MODAL */}
+      {dangerExposition && sim.alive && (
+        <DangerExpositionModal
+          session={dangerExposition}
+          onSelectStepChoice={(cid) =>
+            setDangerExposition((prev) => (prev ? advanceDangerExposition(prev, cid) : null))
+          }
+          onFinishToLog={() => {
+            const active = dangerExposition;
+            setDangerExposition(null);
+            const res = commitDangerExposition(sim, active);
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(res.died ? `💀 ${res.summary}` : `⚠️ ${res.summary}`);
+            if (res.died) soundFX.playWarningTone();
+            setActiveTab('LOG');
+            scrollLogToBottom();
+          }}
+        />
+      )}
+
       {/* ADDICTION / ANGER CRASH-OUT / RELAPSE STORY EVENT */}
-      {sim.pendingAddictionEvent && sim.alive && (
+      {sim.pendingAddictionEvent &&
+        !dangerExposition &&
+        !(sim.dangerState?.pendingEvent && sim.dangerState.pendingEvent.id !== dangerDismissedEventId) &&
+        sim.alive && (
         <AddictionStoryModal
           event={sim.pendingAddictionEvent}
           onChoose={(choiceId) => {
@@ -5754,6 +6043,18 @@ export default function App() {
             });
           }}
           onDeepRelationshipAction={(personId, action) => {
+            if (action === 'support_mental' || action === 'fund_therapy') {
+              const res = performDeepRelationshipAction(sim, personId, action);
+              if (!res.ok) return { ok: false, msg: res.msg };
+              finishAction(sim, res.state, {
+                actionLabel: action === 'fund_therapy' ? 'Fund Therapy Session' : 'Support Mentally',
+                resultText: res.msg,
+                emoji: action === 'fund_therapy' ? '🩺' : '🫂',
+                title: action === 'fund_therapy' ? 'Therapy Funded' : 'Emotional Support',
+                tone: 'good',
+              });
+              return { ok: true, msg: res.msg };
+            }
             const res = runUniversalAction({
               category: 'deep_rel',
               actionId: action,
@@ -7163,6 +7464,7 @@ export default function App() {
               emoji: '⚽',
               title: 'PSL Matchday',
               tone: 'good',
+              sectionId: 'football',
             });
           }}
           onPlayFootball={() => {
@@ -7178,9 +7480,13 @@ export default function App() {
               emoji: '⚽',
               title: 'Football Training',
               tone: res.state.scoutedForPro ? 'milestone' : 'good',
+              sectionId: 'football',
             });
           }}
-          onClose={() => setFootballOpen(false)}
+          onClose={() => {
+            setFootballOpen(false);
+            setActiveTab('LOG');
+          }}
         />
       )}
 
@@ -7347,7 +7653,10 @@ export default function App() {
           onOpenTuckShop={() => setTuckShopOpen(true)}
           onOpenLiving={() => setLivingOpen(true)}
           onOpenDrugs={() => setDrugsOpen(true)}
-          onClose={() => setHomeOpen(false)}
+          onClose={() => {
+            setHomeOpen(false);
+            setActiveTab('LOG');
+          }}
         />
       )}
 
@@ -7522,7 +7831,10 @@ export default function App() {
             soundFX.playSuccessChord();
             scrollLogToBottom();
           }}
-          onClose={() => setLivingSocietyConfig(null)}
+          onClose={() => {
+            setLivingSocietyConfig(null);
+            setActiveTab('LOG');
+          }}
         />
       )}
 
@@ -7698,13 +8010,54 @@ export default function App() {
       {workplaceOpen && sim.alive && sim.job && (
         <WorkplaceHubModal
           sim={sim}
+          initialTab={lastWorkplaceTab}
+          onTabChange={setLastWorkplaceTab}
+          onStartInterview={(mode) => {
+            const started = createOfficeInterviewSession(sim, mode);
+            if (!started.ok) {
+              setNotice(started.msg);
+              return;
+            }
+            setWorkplaceOpen(false);
+            setOfficeInterviewSession(started.session);
+          }}
+          onReturnToLog={() => {
+            setWorkplaceOpen(false);
+            setActiveTab('LOG');
+          }}
           onUpdateSim={(next, noticeMsg) => {
             setSim(next);
             saveStateImmediately(next);
             setNotice(noticeMsg);
             soundFX.playSuccessChord();
           }}
-          onClose={() => setWorkplaceOpen(false)}
+          onClose={() => {
+            setWorkplaceOpen(false);
+            setActiveTab('LOG');
+          }}
+        />
+      )}
+
+      {officeInterviewSession && sim.alive && sim.job && (
+        <OfficeInterviewModal
+          sim={sim}
+          session={officeInterviewSession}
+          onChangeSession={setOfficeInterviewSession}
+          onCommitSim={(next, noticeMsg) => {
+            setSim(next);
+            saveStateImmediately(next);
+            setNotice(noticeMsg);
+            soundFX.playSuccessChord();
+          }}
+          onFinishToLog={(openJobSearch) => {
+            setOfficeInterviewSession(null);
+            if (openJobSearch) {
+              setShowOtherJobs(true);
+              setActiveTab('JOB');
+            } else {
+              setActiveTab('LOG');
+            }
+          }}
         />
       )}
 
@@ -7754,7 +8107,10 @@ export default function App() {
             setNotice(res.msg);
             soundFX.playCashSound();
           }}
-          onClose={() => setShoppingOpen(false)}
+          onClose={() => {
+            setShoppingOpen(false);
+            setActiveTab('LOG');
+          }}
         />
       )}
 
@@ -8063,7 +8419,10 @@ export default function App() {
             if (isPositive === false) soundFX.playWarningTone();
             else soundFX.playSuccessChord();
           }}
-          onClose={() => setRealWorldHub(null)}
+          onClose={() => {
+            setRealWorldHub(null);
+            setActiveTab('LOG');
+          }}
         />
       )}
 

@@ -23,6 +23,12 @@ import {
   SocialPerson,
 } from '../game/mylife';
 import type { SocietyCategoryId } from '../game/livingSocietyTypes';
+import {
+  ensureNpcIndividualStats,
+  getNpcTraitBehaviourHints,
+  getVisibleMentalConditions,
+} from '../game/npcStatsSystem';
+import { GamePill } from './shared/GameModalUI';
 
 interface PeopleModalProps {
   sim: SimState;
@@ -31,7 +37,7 @@ interface PeopleModalProps {
   onRelationshipAction: (personId: string, action: RelationshipActionId) => void;
   onDeepRelationshipAction?: (
     personId: string,
-    action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname'
+    action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname' | 'support_mental' | 'fund_therapy'
   ) => { ok: boolean; msg: string };
   onMeetNewPerson: (kind?: 'Friend' | 'Date') => void;
   onOpenSocietyActions?: (personId: string, category: SocietyCategoryId) => void;
@@ -219,13 +225,20 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
 
   const runDeepAction = (
     person: SocialPerson,
-    action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname'
+    action: 'deep_talk' | 'quality_time' | 'apologize' | 'adopt_surname' | 'support_mental' | 'fund_therapy'
   ) => {
     if (!onDeepRelationshipAction) return;
     const res = onDeepRelationshipAction(person.id, action);
     if (!res.ok) {
       setActionAlert({
-        emoji: action === 'adopt_surname' ? '💍' : action === 'apologize' ? '🕊️' : '🫂',
+        emoji:
+          action === 'adopt_surname'
+            ? '💍'
+            : action === 'apologize'
+            ? '🕊️'
+            : action === 'fund_therapy'
+            ? '🩺'
+            : '🫂',
         title: 'Unavailable',
         msg: res.msg,
         badges: [],
@@ -483,6 +496,117 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
                     ))}
                   </div>
 
+                  {/* Full Individual NPC Stats (same 0–100 bars as player) */}
+                  {(() => {
+                    const indStats = selectedPerson.npcStats ?? ensureNpcIndividualStats(selectedPerson, sim.age);
+                    const visMental = getVisibleMentalConditions({ ...selectedPerson, npcStats: indStats });
+                    const hints = getNpcTraitBehaviourHints(indStats);
+                    const barColor = (val: number, invert = false) => {
+                      const score = invert ? 100 - val : val;
+                      if (score >= 70) return 'bg-emerald-500';
+                      if (score >= 40) return 'bg-amber-400';
+                      return 'bg-red-500';
+                    };
+                    const coreRows: { label: string; value: number; invert?: boolean }[] = [
+                      { label: 'Health', value: indStats.coreStats.health },
+                      { label: 'Happiness', value: indStats.coreStats.happiness },
+                      { label: 'Smarts', value: indStats.coreStats.smarts },
+                      { label: 'Looks', value: indStats.coreStats.looks },
+                      { label: 'Mental Health', value: indStats.coreStats.mentalHealth },
+                      { label: 'Energy', value: indStats.coreStats.energy },
+                      { label: 'Discipline', value: indStats.coreStats.discipline },
+                      { label: 'Kindness', value: indStats.coreStats.kindness },
+                      { label: 'Jealousy', value: indStats.coreStats.jealousy, invert: true },
+                      { label: 'Ambition', value: indStats.coreStats.ambition },
+                    ];
+                    if (pAge >= 16) {
+                      coreRows.push({ label: 'Fertility', value: indStats.coreStats.fertility });
+                    }
+                    return (
+                      <div className="pt-3 border-t border-[#2A2E38] space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-[12px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                            Individual Stats
+                          </div>
+                          <GamePill tone={indStats.isRareGem ? 'yellow' : 'neutral'}>
+                            {indStats.isRareGem ? '✨ Rare Catch · ' : ''}{indStats.wealthTier}
+                          </GamePill>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 text-[12px]">
+                          {coreRows.map((row) => (
+                            <div key={row.label} className="space-y-1">
+                              <div className="flex justify-between text-[#9AA3B2]">
+                                <span>{row.label}</span>
+                                <span className="font-mono font-semibold text-white tabular-nums">
+                                  {row.value}%
+                                </span>
+                              </div>
+                              <div className="h-[6px] rounded-full bg-[#0F1115] border border-[#2A2E38] overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${barColor(row.value, row.invert)}`}
+                                  style={{ width: `${Math.min(100, Math.max(0, row.value))}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* 3-5 Personality Traits */}
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                            Traits
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {indStats.traitTags.map((tag) => (
+                              <GamePill key={tag} tone="neutral">
+                                {tag}
+                              </GamePill>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Mental Health Conditions: ONLY if close relationship or diagnosed; strangers show Mood only */}
+                        <div className="rounded-[14px] bg-[#1F232E] border border-[#2A2E38] p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[12px]">
+                            <span className="font-semibold text-white">Mental &amp; Wellbeing</span>
+                            <GamePill tone="neutral">
+                              {getMoodEmoji(indStats.mood)} {indStats.mood}
+                            </GamePill>
+                          </div>
+                          {visMental.canSeeConditions ? (
+                            <div className="text-[12px] text-[#C7CDD6]">
+                              {visMental.conditions.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>Conditions:</span>
+                                  <GamePill tone="orange">{visMental.label}</GamePill>
+                                  {indStats.mentalHealthState.inTherapy && (
+                                    <GamePill tone="green">In Therapy</GamePill>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[#4ADE80]">No active mental health conditions</span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-[12px] text-[#9AA3B2]">
+                              Build a closer bond (or fund diagnosis) to see private mental health details.
+                            </div>
+                          )}
+                          {visMental.canSeeConditions && indStats.physicalConditions.length > 0 && (
+                            <div className="text-[12px] text-[#FCA5A5]">
+                              Health notes: {indStats.physicalConditions.join(', ')}
+                            </div>
+                          )}
+                          {hints.length > 0 && visMental.canSeeConditions && (
+                            <div className="text-[12px] text-[#9AA3B2] leading-[1.4]">
+                              {hints.slice(0, 3).join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {selectedPerson.sharedMemories && selectedPerson.sharedMemories.length > 0 && (
                     <div className="pt-1.5 border-t border-white/10 space-y-1">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-white/55">
@@ -501,7 +625,7 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
               );
             })()}
 
-            {/* Deep Relationship Depth Actions */}
+            {/* Deep Relationship Depth & Mental Health Support Actions */}
             {onDeepRelationshipAction && (
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -524,6 +648,20 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
                   className="rounded-[12px] border border-emerald-400/35 bg-emerald-500/15 hover:bg-emerald-500/25 py-2 px-2.5 text-[11px] font-bold text-emerald-100 text-left"
                 >
                   🕊️ Apologise (-Resentment)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runDeepAction(selectedPerson, 'support_mental')}
+                  className="rounded-[14px] border border-[#2A2E38] bg-[#1F232E] hover:bg-[#262B38] py-2.5 px-3 text-[12px] font-semibold text-white text-left transition-colors"
+                >
+                  💚 Emotional Support
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runDeepAction(selectedPerson, 'fund_therapy')}
+                  className="rounded-[14px] border border-[#2A2E38] bg-[#1F232E] hover:bg-[#262B38] py-2.5 px-3 text-[12px] font-semibold text-white text-left transition-colors"
+                >
+                  🩺 Fund Therapy <span className="text-[#22C55E]">(R650)</span>
                 </button>
                 {selectedPerson.isMarried && (
                   <button
