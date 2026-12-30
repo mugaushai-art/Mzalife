@@ -528,7 +528,7 @@ export const BitlifeSchoolPanel: React.FC<BitlifeSchoolPanelProps> = ({
               <div className="min-w-0">
                 <div className="text-[15px] font-extrabold text-[#0A1931]">Occupation</div>
                 <div className="text-xs text-slate-600">
-                  Freelance Gigs, Part-Time Jobs, Job Recruiter &amp; Special Careers
+                  Freelance Gigs, Part-Time Jobs &amp; Special Careers
                 </div>
               </div>
             </div>
@@ -705,7 +705,6 @@ interface OccupationHubModalProps {
   initialSubView?: 'HUB' | 'FREELANCE';
   onOpenJobsSector: (sector: JobSectorId | 'ALL') => void;
   onPostFreelanceAd: (gig: FreelanceGigDef, hourlyRate: number) => { msg: string };
-  onUseRecruiter: () => { ok: boolean; msg: string };
   onOpenEducation?: () => void;
   onOpenUniversitySchoolMenu?: () => void;
   onOpenWorkplace?: () => void;
@@ -718,7 +717,6 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
   initialSubView = 'HUB',
   onOpenJobsSector,
   onPostFreelanceAd,
-  onUseRecruiter,
   onOpenEducation,
   onOpenUniversitySchoolMenu,
   onOpenWorkplace,
@@ -772,16 +770,6 @@ export const OccupationHubModal: React.FC<OccupationHubModalProps> = ({
       title: 'Freelance Gigs',
       subtitle: 'Earn hourly cash (Handyman, Tutor, Lawn Mower & more)',
       onTap: () => setView('FREELANCE'),
-    },
-    {
-      id: 'recruiter',
-      emoji: '🕵️',
-      title: 'Job Recruiter',
-      subtitle: `Pay ${formatRand(500)} to line up a guaranteed job callback`,
-      onTap: () => {
-        const res = onUseRecruiter();
-        setFeedbackMsg(res.msg);
-      },
     },
     {
       id: 'jobs',

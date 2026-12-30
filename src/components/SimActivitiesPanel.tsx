@@ -503,7 +503,7 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
           key: 'living_society_hub',
           emoji: '🌍',
           title: 'Living Society (1,640 Actions)',
-          subtitle: 'Contextual life actions, NPC memory, stokvels, civic services, pets & careers',
+          subtitle: 'Contextual life actions, people memory, stokvels, civic services, pets & careers',
           disabled: !sim.alive,
           premium: true,
           onClick: () => onOpenLivingSociety('RECOMMENDED'),
@@ -517,7 +517,6 @@ export const SimActivitiesPanel: React.FC<SimActivitiesPanelProps> = ({
             { emoji: '🐾', label: 'Pets', cat: 'PETS' },
             { emoji: '🌾', label: 'Farming', cat: 'AGRICULTURE' },
             { emoji: '🗺️', label: 'Travel', cat: 'TRAVEL' },
-            { emoji: '🗣️', label: 'NPC Society', cat: 'NPC_SOCIETY' },
           ] as { emoji: string; label: string; cat: SocietyCategoryId | 'RECOMMENDED' }[]
         ).map((shortcut) =>
           renderRow({

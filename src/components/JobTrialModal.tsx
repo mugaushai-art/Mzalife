@@ -310,13 +310,6 @@ export const JobTrialModal: React.FC<JobTrialModalProps> = ({
             <div className="mt-2.5 flex flex-col items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleSurpriseMe}
-                className="text-[12px] font-semibold text-[#6B7280] hover:text-[#111827] py-0.5"
-              >
-                😶 Surprise me!
-              </button>
-              <button
-                type="button"
                 onClick={() => setPhase('quit_confirm')}
                 className="text-[12px] font-medium text-[#6B7280] hover:text-[#DC2626] py-0.5"
               >

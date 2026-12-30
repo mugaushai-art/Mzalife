@@ -212,7 +212,10 @@ export const LivingModal: React.FC<LivingModalProps> = ({
             </div>
           ) : (
             selectablePlaces.map((place) => {
-              const isCurrent = place.id === currentPlace.id;
+              const isCurrent =
+                place.id === currentPlace.id ||
+                (place.id === 'parents_paid' &&
+                  (currentPlace.id === 'parents_free' || currentPlace.id === 'parents_paid'));
               const lockedRich = Boolean(place.richOnly && !isRichEligible);
               const moveCost = getMoveOutCost(place);
               const cantAffordMoveOut = Boolean(place.isOwnPlace && sim.money < moveCost);

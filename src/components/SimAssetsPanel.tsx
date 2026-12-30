@@ -647,13 +647,17 @@ export const SimAssetsPanel: React.FC<SimAssetsPanelProps> = ({
               </div>
               <button
                 type="button"
-                disabled={!sim.alive}
+                disabled={!sim.alive || sim.age < 18}
                 onClick={() => onBuyHouse(h)}
                 className={`h-[32px] px-3 rounded-[8px] text-[12px] font-bold shrink-0 ${
-                  sim.money >= h.price ? 'bg-[#1E3A8A] text-white' : 'bg-[#E5E7EB] text-[#6B7280]'
+                  sim.age < 18
+                    ? 'bg-[#E5E7EB] text-[#6B7280] cursor-not-allowed'
+                    : sim.money >= h.price
+                    ? 'bg-[#1E3A8A] text-white'
+                    : 'bg-[#E5E7EB] text-[#6B7280]'
                 }`}
               >
-                Buy
+                {sim.age < 18 ? 'Locked - Age 18' : 'Buy'}
               </button>
             </div>
           ))}

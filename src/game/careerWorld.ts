@@ -56,9 +56,12 @@ export interface CareerScenarioChoice {
   jailRisk?: number;
 }
 
+export type SoccerJobRole = 'player' | 'coach' | 'referee';
+
 export interface CareerScenarioDef {
   id: string;
   worldId: CareerWorldId;
+  soccerRoles?: SoccerJobRole[];
   title: string;
   emoji: string;
   description: string;
@@ -160,13 +163,36 @@ export function resolveCareerWorldId(sim: Pick<SimState, 'job' | 'politicalOffic
   if (id === 'taxi_driver' || title.includes('taxi')) {
     return 'taxi';
   }
-  if (sector === 'sport' || id === 'soccer_player' || title.includes('soccer') || title.includes('football')) {
+  if (
+    sector === 'sport' ||
+    id === 'soccer_player' ||
+    id === 'soccer_ref' ||
+    title.includes('soccer') ||
+    title.includes('football') ||
+    title.includes('referee') ||
+    title.includes('coach')
+  ) {
     return 'soccer';
   }
   if (sector === 'music' || id === 'amapiano_artist' || id === 'club_dj' || id === 'music_producer') {
     return 'music';
   }
   return 'normal_job';
+}
+
+export function resolveSoccerJobRole(sim: Pick<SimState, 'job' | 'refereeCareer'>): SoccerJobRole {
+  const id = (sim.job?.id ?? '').toLowerCase();
+  const title = (sim.job?.title ?? '').toLowerCase();
+  if (id === 'soccer_ref' || id.includes('referee') || title.includes('referee') || title.includes('match official')) {
+    return 'referee';
+  }
+  if (id.includes('coach') || id.includes('manager') || title.includes('coach') || title.includes('manager')) {
+    return 'coach';
+  }
+  if (!sim.job && sim.refereeCareer) {
+    return 'referee';
+  }
+  return 'player';
 }
 
 export function getCareerAvatarEmoji(worldId: CareerWorldId | null, inPrison?: boolean): string {
@@ -1653,10 +1679,11 @@ export const CAREER_WORLD_SCENARIOS: CareerScenarioDef[] = [
     ],
   },
 
-  // -------------------- 9. SOCCER PLAYER --------------------
+  // -------------------- 9. SOCCER PLAYER ONLY --------------------
   {
     id: 'cw_soccer_benched',
     worldId: 'soccer',
+    soccerRoles: ['player'],
     title: 'Benched Before Soweto Derby!',
     emoji: '⚽',
     description: '85,000 fans pack FNB Stadium, and the head coach drops your name to the substitutes bench.',
@@ -1680,6 +1707,7 @@ export const CAREER_WORLD_SCENARIOS: CareerScenarioDef[] = [
   {
     id: 'cw_soccer_injury',
     worldId: 'soccer',
+    soccerRoles: ['player'],
     title: 'Sharp Hamstring Pull in 72nd Minute!',
     emoji: '🩹',
     description: '1-1 on the scoreboard! You sprint down the left wing and feel a tight snap in your hamstring.',
@@ -1703,6 +1731,7 @@ export const CAREER_WORLD_SCENARIOS: CareerScenarioDef[] = [
   {
     id: 'cw_soccer_transfer',
     worldId: 'soccer',
+    soccerRoles: ['player'],
     title: 'European Club Drops Big Transfer Offer!',
     emoji: '✈️',
     description: 'Scouts watched your hat-trick! A European Championship club offers a massive contract.',
@@ -1721,6 +1750,274 @@ export const CAREER_WORLD_SCENARIOS: CareerScenarioDef[] = [
       { id: 'sign_europe', label: 'Sign big transfer bonus (+R250k) ✈️' },
       { id: 'stay_loyal', label: 'Stay loyal to home PSL fans ❤️' },
       { id: 'counter_wage', label: 'Demand wage hike from current club 💰' },
+    ],
+  },
+
+  // -------------------- 9b. SOCCER COACH ONLY --------------------
+  {
+    id: 'cw_coach_derby_selection',
+    worldId: 'soccer',
+    soccerRoles: ['coach'],
+    title: 'Derby Starting XI Dilemma',
+    emoji: '📋',
+    description: 'Before kick-off, your veteran captain is half-fit while your 19-year-old academy striker is on fire in training.',
+    character: {
+      name: 'Assistant Coach Sipho',
+      role: 'Assistant Coach',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Smart',
+      traitsLabel: 'Loyal + Analytical + Calm',
+      defaultMood: 'Calm',
+      speechLine: '"Your call, gaffer. Experience or hunger today?"',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'start_youth', label: 'Start the hungry 19-year-old striker 🔥' },
+      { id: 'trust_veteran', label: 'Trust the veteran captain for big-game calm 🧠' },
+      { id: 'switch_formation', label: 'Switch tactics and play both up front ⚽' },
+    ],
+  },
+  {
+    id: 'cw_coach_dressing_room',
+    worldId: 'soccer',
+    soccerRoles: ['coach'],
+    title: 'Dressing Room Clash After Draw',
+    emoji: '🗣️',
+    description: 'Two senior players nearly come to blows in the tunnel after a frustrating 1-1 draw.',
+    character: {
+      name: 'Club Captain Thabo',
+      role: 'Team Captain',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Aggressive',
+      traitsLabel: 'Passionate + Stubborn + Vocal',
+      defaultMood: 'Angry',
+      speechLine: '"Boss, tell him to pass the ball instead of chasing cameras!"',
+      appearance: DEFAULT_MALE_STREET,
+    },
+    choices: [
+      { id: 'firm_discipline', label: 'Lay down the law & unite the squad 🛡️' },
+      { id: 'private_mediation', label: 'Call both into your office calmly 🤝' },
+      { id: 'fine_both', label: 'Fine both players to send a message 💸' },
+    ],
+  },
+
+  // -------------------- 9c. SOCCER REFEREE ONLY --------------------
+  {
+    id: 'cw_ref_soweto_derby',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'SOWETO DERBY - YOU ARE THE REFEREE',
+    emoji: '🟨',
+    description: "85,000 at FNB. 89th minute, star striker dives in box. Crowd screaming for penalty. VAR in your ear: 'No contact.' What do you do?",
+    character: {
+      name: 'VAR Official Mokoena',
+      role: 'Video Assistant Referee',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Smart',
+      traitsLabel: 'Sharp + Objective + Calm',
+      defaultMood: 'Calm',
+      speechLine: '"No contact. Clean dive on all four angles. Your call on the pitch, ref."',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'no_pen_yellow', label: 'No penalty, yellow card for diving · Integrity +20, Crowd boos, Reputation +15' },
+      { id: 'give_pen', label: 'Give penalty to please home crowd · Integrity -25, Happiness +5, SAFA investigation risk', jailRisk: 18 },
+      { id: 'check_var', label: 'Go check VAR screen yourself · Smarts +10, Time wasting, Both coaches shouting' },
+    ],
+  },
+  {
+    id: 'cw_ref_bribe_offer',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Bribe Offer Before Match',
+    emoji: '💼',
+    description: 'An unknown fixer slides into the officials car park holding a thick brown envelope: "Just one soft penalty in the second half. R50,000 cash."',
+    character: {
+      name: 'Shadowy Fixer',
+      role: 'Unregistered Agent',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Street Smart',
+      traitsLabel: 'Shady + Calm + Connected',
+      defaultMood: 'Neutral',
+      speechLine: '"Nobody gets hurt, ref. One whistle changes your whole year."',
+      appearance: DEFAULT_MALE_STREET,
+    },
+    choices: [
+      { id: 'report_safa_bribe', label: 'Refuse & report straight to SAFA Ethics · Integrity +25, Reputation +15' },
+      { id: 'chase_away', label: 'Reject angrily and walk into locker room · Integrity +10, Tension +5' },
+      { id: 'take_bribe', label: 'Pocket the R50,000 envelope · Risk arrest & lifetime ban', jailRisk: 45 },
+    ],
+  },
+  {
+    id: 'cw_ref_red_card_captain',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Red Card The Home Captain',
+    emoji: '🟥',
+    description: 'Minute 38. The beloved home captain launches a dangerous two-footed lunge. The whole stadium goes dead silent waiting for your hand.',
+    character: {
+      name: 'Fourth Official Nkosi',
+      role: 'Touchline Official',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Kind',
+      traitsLabel: 'Supportive + Alert + Fair',
+      defaultMood: 'Stressed',
+      speechLine: '"Studs up, clear red. Back yourself, ref!"',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'straight_red', label: 'Show straight red card by the law · Integrity +18, Reputation +12' },
+      { id: 'yellow_warning', label: 'Give yellow card & stern warning · Safer crowd, Assessor displeased' },
+      { id: 'consult_assistant', label: 'Calm players & consult linesman first · Smarts +8, Integrity +10' },
+    ],
+  },
+  {
+    id: 'cw_ref_fans_bottles',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Fans Throw Bottles Onto Pitch',
+    emoji: '🍾',
+    description: 'After a disallowed goal, furious supporters hurl plastic bottles and coins near the touchline. Your assistant looks shaken.',
+    character: {
+      name: 'Stadium Security Chief',
+      role: 'Match Safety Commander',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Smart',
+      traitsLabel: 'Decisive + Calm + Experienced',
+      defaultMood: 'Stressed',
+      speechLine: '"You hold the whistle, ref. Do we pause or play on?"',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'suspend_match', label: 'Suspend play & escort players to tunnel · Safety +20, Integrity +15' },
+      { id: 'delay_warning', label: 'Issue stadium warning & restart after 5 mins · Balanced leadership' },
+      { id: 'force_play', label: 'Wave play on through flying bottles · Health risk, Chaos' },
+    ],
+  },
+  {
+    id: 'cw_ref_coach_insults',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Coach Insults You On Touchline',
+    emoji: '🤬',
+    description: 'The losing coach storms out of his technical area screaming personal insults inches from your face as TV cameras zoom in.',
+    character: {
+      name: 'Coach Van Der Merwe',
+      role: 'Visiting Head Coach',
+      gender: 'Male',
+      race: 'White',
+      personality: 'Aggressive',
+      traitsLabel: 'Fiery + Loud + Stubborn',
+      defaultMood: 'Angry',
+      speechLine: '"You are blind, ref! You stole this game from my boys!"',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'send_to_stands', label: 'Red card coach to the stands · Authority +18, Reputation +12' },
+      { id: 'yellow_calm', label: 'Book him with yellow & stay ice cold · Integrity +12, Smarts +6' },
+      { id: 'argue_back', label: 'Shout back on live television · Integrity -10, Reputation -12' },
+    ],
+  },
+  {
+    id: 'cw_ref_offside_goal',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Razor-Thin Offside Goal',
+    emoji: '🚩',
+    description: 'Injury time winner hits the back of the net! Your linesman hesitates — the striker looked half a boot offside.',
+    character: {
+      name: 'Assistant Referee Dube',
+      role: 'Linesman',
+      gender: 'Female',
+      race: 'Black',
+      personality: 'Smart',
+      traitsLabel: 'Focused + Honest + Nervous',
+      defaultMood: 'Stressed',
+      speechLine: '"Ref, his shoulder might have been ahead... I wasn’t 100% sure."',
+      appearance: DEFAULT_FEMALE_PRO,
+    },
+    choices: [
+      { id: 'disallow_offside', label: 'Trust linesman angle & disallow goal · Integrity +15, Tough call' },
+      { id: 'award_goal', label: 'Benefit of the doubt — award the goal · Attacking spirit, Risky review' },
+      { id: 'calm_review', label: 'Double-check position & explain calmly to captains · Smarts +12' },
+    ],
+  },
+  {
+    id: 'cw_ref_match_fixing_rumour',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Match Fixing Rumour Goes Viral',
+    emoji: '📱',
+    description: 'A blurry clip of your missed handball goes viral with fans accusing you of being paid off. Journalists wait outside SAFA House.',
+    character: {
+      name: 'SAFA Media Officer',
+      role: 'League Communications',
+      gender: 'Female',
+      race: 'Coloured',
+      personality: 'Smart',
+      traitsLabel: 'Media-Savvy + Sharp + Calm',
+      defaultMood: 'Neutral',
+      speechLine: '"Stay silent and rumours grow. Speak smart and clear your name."',
+      appearance: DEFAULT_FEMALE_PRO,
+    },
+    choices: [
+      { id: 'transparent_report', label: 'Submit full match report & welcome audit · Integrity +20, Reputation +15' },
+      { id: 'let_safa_handle', label: 'Stay off social media & let SAFA clear you · Smarts +8, Calm' },
+      { id: 'clap_back_online', label: 'Argue with angry fans on Twitter · Reputation -18, Stress +12' },
+    ],
+  },
+  {
+    id: 'cw_ref_fitness_test',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'Surprise SAFA Fitness Test',
+    emoji: '🏃',
+    description: 'SAFA inspectors arrive early at the athletics track. Pass the 40m sprint and interval test to keep your badge active!',
+    character: {
+      name: 'Fitness Instructor Baloyi',
+      role: 'SAFA Physical Assessor',
+      gender: 'Male',
+      race: 'Black',
+      personality: 'Aggressive',
+      traitsLabel: 'Demanding + Precise + Fit',
+      defaultMood: 'Neutral',
+      speechLine: '"Stopwatch starts on my whistle. Every referee runs until the beep."',
+      appearance: DEFAULT_MALE_STREET,
+    },
+    choices: [
+      { id: 'push_full_pace', label: 'Push to the limit & smash the target · Fitness +12, Reputation +10' },
+      { id: 'smart_pacing', label: 'Pace smartly & pass comfortably · Health +5, Smarts +6' },
+      { id: 'skip_excuse', label: 'Claim ankle knock to postpone · Reputation -14, Assessor suspicious' },
+    ],
+  },
+  {
+    id: 'cw_ref_psl_promotion',
+    worldId: 'soccer',
+    soccerRoles: ['referee'],
+    title: 'SAFA Promotion Call-Up!',
+    emoji: '🏆',
+    description: 'The Head of Referees calls you into the boardroom: "Your consistency has been noticed. Are you ready for the big PSL lights?"',
+    character: {
+      name: 'Head of Referees Victor Gomes',
+      role: 'SAFA Referees Committee',
+      gender: 'Male',
+      race: 'White',
+      personality: 'Smart',
+      traitsLabel: 'World-Class + Direct + Fair',
+      defaultMood: 'Happy',
+      speechLine: '"Top stadiums mean zero room for fear. Step up and own the whistle."',
+      appearance: DEFAULT_SUIT_EXEC,
+    },
+    choices: [
+      { id: 'accept_psl', label: 'Accept PSL panel call-up & extra training · Promotion boost + Bonus!' },
+      { id: 'ask_mentor', label: 'Ask for senior mentor alongside call-up · Smarts +10, Steady rise' },
+      { id: 'stay_humble', label: 'Promise to keep perfecting lower-league games first · Integrity +15' },
     ],
   },
 
@@ -1848,11 +2145,19 @@ export function pickCareerScenario(sim: SimState): CareerScenarioDef | null {
   const worldId = resolveCareerWorldId(sim);
   if (!worldId) return null;
 
+  const soccerRole = worldId === 'soccer' ? resolveSoccerJobRole(sim) : null;
+
   const pool = CAREER_WORLD_SCENARIOS.filter((s) => {
     if (s.id === 'cw_excon_check') {
       return Boolean(sim.exConWatch || sim.hasCriminalRecord);
     }
-    return s.worldId === worldId;
+    if (s.worldId !== worldId) return false;
+    // Strict soccer role gating: player != coach != referee
+    if (worldId === 'soccer' && soccerRole) {
+      const allowed = s.soccerRoles ?? ['player'];
+      if (!allowed.includes(soccerRole)) return false;
+    }
+    return true;
   });
 
   if (pool.length === 0) return null;
@@ -2670,6 +2975,114 @@ export function resolveCareerScenarioChoice(
           logText = '💼 Shady tender went through (+R600k cash), but SIU investigators are sniffing (+22% Stress)!';
           tone = 'bad';
         }
+      }
+    }
+
+  // ---------------- 9c. SOCCER REFEREE SCENARIOS ----------------
+  } else if (eventKey.startsWith('cw_ref_')) {
+    const rc = next.refereeCareer;
+    if (eventKey === 'cw_ref_soweto_derby') {
+      if (choiceId === 'no_pen_yellow') {
+        m.jobRespect = clamp(m.jobRespect + 15);
+        next.karma = clamp((next.karma ?? 50) + 20);
+        next.workPerformance = clamp((next.workPerformance ?? 70) + 12);
+        if (rc) {
+          rc.ratingAvg = Math.min(10, Number((rc.ratingAvg + 0.4).toFixed(1)));
+          rc.accuracyPct = clamp(rc.accuracyPct + 4);
+        }
+        stats = { happiness: 6 };
+        logText = '🟨 Soweto Derby: No penalty & yellow card for diving! Crowd booed hard, but Integrity +20 & Reputation +15!';
+        tone = 'milestone';
+      } else if (choiceId === 'give_pen') {
+        m.jobRespect = clamp(m.jobRespect - 15);
+        next.karma = clamp((next.karma ?? 50) - 25);
+        next.workPerformance = clamp((next.workPerformance ?? 70) - 10);
+        if (rc) {
+          rc.ratingAvg = Math.max(1, Number((rc.ratingAvg - 0.6).toFixed(1)));
+          rc.accuracyPct = clamp(rc.accuracyPct - 6);
+        }
+        stats = { happiness: 5 };
+        if (Math.random() < 0.4) {
+          logText = '⚠️ Soweto Derby: Gave the soft penalty. Home crowd erupted (+5 Happiness), Integrity -25 — SAFA opened an investigation!';
+          tone = 'bad';
+        } else {
+          logText = '⚠️ Soweto Derby: Gave the penalty to please the crowd (+5 Happiness). Integrity -25, heavy debate on TV tonight.';
+          tone = 'bad';
+        }
+      } else {
+        m.jobRespect = clamp(m.jobRespect + 8);
+        next.karma = clamp((next.karma ?? 50) + 8);
+        next.workPerformance = clamp((next.workPerformance ?? 70) + 6);
+        stats = { smarts: 10 };
+        logText = '📺 Soweto Derby: Checked the VAR monitor yourself! Both coaches shouted about time wasting, Smarts +10.';
+        tone = 'good';
+      }
+    } else if (eventKey === 'cw_ref_bribe_offer') {
+      if (choiceId === 'report_safa_bribe') {
+        next.karma = clamp((next.karma ?? 50) + 25);
+        m.jobRespect = clamp(m.jobRespect + 18);
+        stats = { happiness: 8 };
+        logText = '🛡️ Refused the R50,000 bribe & reported straight to SAFA Ethics! Integrity +25, Reputation +15.';
+        tone = 'milestone';
+      } else if (choiceId === 'chase_away') {
+        next.karma = clamp((next.karma ?? 50) + 10);
+        m.jobRespect = clamp(m.jobRespect + 6);
+        stats = { happiness: 2 };
+        logText = '🚫 Sent the fixer packing and focused on the match. Integrity +10.';
+        tone = 'good';
+      } else {
+        if (Math.random() < 0.48) {
+          next.prison = createPrisonSentence('Match Fixing & Bribery', 3);
+          next.jailCount = (next.jailCount ?? 0) + 1;
+          next.hasCriminalRecord = true;
+          next.exConWatch = true;
+          next.job = null;
+          next.refereeCareer = undefined;
+          logText = '🚓 STING OPERATION! Hawks caught you taking the bribe envelope. Stripped of badge & jailed 3 years!';
+          tone = 'bad';
+        } else {
+          moneyDelta = 50000;
+          next.karma = clamp((next.karma ?? 50) - 30);
+          logText = '💸 Pocketed R50,000 cash from the fixer. Integrity -30 — guilt and Hawks risk hang over you.';
+          tone = 'bad';
+        }
+      }
+    } else if (eventKey === 'cw_ref_psl_promotion' && choiceId === 'accept_psl') {
+      moneyDelta = 12000;
+      m.jobRespect = clamp(m.jobRespect + 15);
+      next.workPerformance = clamp((next.workPerformance ?? 70) + 10);
+      if (rc) {
+        if (rc.league === 'regional') rc.league = 'motsepe';
+        else if (rc.league === 'motsepe') rc.league = 'psl';
+      }
+      stats = { happiness: 14 };
+      logText = '🏆 SAFA Promotion Call-Up! Stepped up a refereeing tier with R12,000 match-panel bonus!';
+      tone = 'milestone';
+    } else {
+      const first = scen.choices[0]?.id;
+      const second = scen.choices[1]?.id;
+      if (choiceId === first) {
+        m.jobRespect = clamp(m.jobRespect + 12);
+        next.karma = clamp((next.karma ?? 50) + 12);
+        next.workPerformance = clamp((next.workPerformance ?? 70) + 8);
+        if (rc && eventKey === 'cw_ref_fitness_test') {
+          rc.fitness = clamp(rc.fitness + 12);
+        }
+        stats = { happiness: 8, smarts: eventKey === 'cw_ref_offside_goal' ? 6 : 2 };
+        logText = `${scen.emoji} Strong refereeing call in "${scen.title}"! Reputation +10, Integrity +12.`;
+        tone = 'milestone';
+      } else if (choiceId === second) {
+        m.jobRespect = clamp(m.jobRespect + 5);
+        next.karma = clamp((next.karma ?? 50) + 5);
+        stats = { smarts: 6, health: eventKey === 'cw_ref_fitness_test' ? 5 : 0 };
+        logText = `${scen.emoji} Calm, composed decision in "${scen.title}". (+6 Smarts, +5 Respect)`;
+        tone = 'good';
+      } else {
+        m.jobRespect = clamp(m.jobRespect - 10);
+        next.karma = clamp((next.karma ?? 50) - 8);
+        stats = { happiness: -6 };
+        logText = `${scen.emoji} Controversial reaction in "${scen.title}" hurt your standing (-10 Reputation).`;
+        tone = 'bad';
       }
     }
 

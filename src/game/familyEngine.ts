@@ -355,20 +355,20 @@ export function buildDefaultResponsibilities(periodIndex: number, children: Chil
 }
 
 export function getHomePropertyMeta(sim: FamilyHostSim): { id: string; name: string; rentCents: number; bedrooms: number; owns: boolean } {
+  const lid = sim.livingPlaceId ?? 'parents_free';
+  if (lid === 'parents_free') return { id: lid, name: "Parents' House", rentCents: 0, bedrooms: 2, owns: false };
+  if (lid === 'parents_paid') return { id: lid, name: "Parents' House", rentCents: 120000, bedrooms: 2, owns: false };
   const owned = sim.ownedHouses ?? [];
   if (owned.length > 0) {
     const h = owned[owned.length - 1];
-    return { id: h.id ?? `owned_${owned.length}`, name: h.name ?? 'Owned Family Home', rentCents: 0, bedrooms: 3, owns: true };
+    return { id: h.id ?? `owned_${owned.length}`, name: h.name ?? 'My House', rentCents: 0, bedrooms: 3, owns: true };
   }
-  const lid = sim.livingPlaceId ?? 'parents_free';
-  if (lid === 'parents_free') return { id: lid, name: "Parents' House", rentCents: 0, bedrooms: 2, owns: false };
-  if (lid === 'parents_paid') return { id: lid, name: "Parents' House (Contributing)", rentCents: 120000, bedrooms: 2, owns: false };
-  if (lid === 'backroom') return { id: lid, name: 'Township Backroom', rentCents: 180000, bedrooms: 1, owns: false };
-  if (lid === 'one_bed_flat') return { id: lid, name: '1-Bed Flat', rentCents: 450000, bedrooms: 1, owns: false };
-  if (lid === 'two_bed_apt') return { id: lid, name: '2-Bed Apartment', rentCents: 750000, bedrooms: 2, owns: false };
-  if (lid === 'townhouse') return { id: lid, name: 'Family Townhouse', rentCents: 1150000, bedrooms: 3, owns: false };
+  if (lid === 'backroom') return { id: lid, name: 'My House (Township Backroom)', rentCents: 180000, bedrooms: 1, owns: false };
+  if (lid === 'one_bed_flat') return { id: lid, name: 'My House (1-Bed Flat)', rentCents: 450000, bedrooms: 1, owns: false };
+  if (lid === 'two_bed_apt') return { id: lid, name: 'My House (2-Bed Apartment)', rentCents: 750000, bedrooms: 2, owns: false };
+  if (lid === 'townhouse') return { id: lid, name: 'My House (Family Townhouse)', rentCents: 1150000, bedrooms: 3, owns: false };
   if (lid === 'homeless') return { id: lid, name: 'Temporary Shelter', rentCents: 0, bedrooms: 0, owns: false };
-  return { id: lid, name: 'Family Residence', rentCents: 350000, bedrooms: 2, owns: false };
+  return { id: lid, name: 'My House', rentCents: 350000, bedrooms: 2, owns: false };
 }
 
 export function calculateMonthlyExpensesCents(

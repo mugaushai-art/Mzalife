@@ -56,7 +56,7 @@ export const SOCIETY_CATEGORIES: SocietyCategoryMeta[] = [
   { id: 'DATING', label: 'Dating', emoji: '💘', group: 'People & Life', summary: 'Matches, dates, boundaries, consent, exclusivity, and breakups.' },
   { id: 'MARRIAGE', label: 'Marriage', emoji: '💍', group: 'People & Life', summary: 'Lobola, customary & civil weddings, joint finances, and divorce.' },
   { id: 'PARENTING', label: 'Parenting', emoji: '👶', group: 'People & Life', summary: 'Family planning, raising kids, school support, and grandparenthood.' },
-  { id: 'NPC_SOCIETY', label: 'NPC Society', emoji: '🗣️', group: 'People & Life', summary: 'Deep NPC conversations, shared memories, referrals, and ventures.' },
+  { id: 'NPC_SOCIETY', label: 'Community', emoji: '🗣️', group: 'People & Life', summary: 'Meaningful conversations, shared memories, referrals, and ventures with people you know.' },
 
   { id: 'SCHOOL', label: 'School', emoji: '🎒', group: 'Education & Career', summary: 'Classroom work, matric prep, extramurals, and school governance.' },
   { id: 'HIGHER_EDUCATION', label: 'Higher Education', emoji: '🎓', group: 'Education & Career', summary: 'University, TVET, NSFAS, bursaries, research, and graduation.' },

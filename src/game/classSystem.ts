@@ -29,7 +29,7 @@ export const SOCIAL_CLASS_PROFILES: Record<SocialClassId, SocialClassProfile> = 
     emoji: '💎',
     birthHeadline: 'You were born RICH in Sandton',
     birthplace: 'Sandton',
-    houseName: 'Double-Storey Home in Sandton',
+    houseName: "Parents' House in Sandton",
     houseDescription:
       'Bigger house in Sandton with a full fridge, pool, and private school fees — same Mama, Papa, Gogo, siblings & cousins nearby, same love and house rules.',
     startMoney: 50000,
@@ -50,7 +50,7 @@ export const SOCIAL_CLASS_PROFILES: Record<SocialClassId, SocialClassProfile> = 
     emoji: '🏡',
     birthHeadline: 'You were born MIDDLE CLASS in Centurion',
     birthplace: 'Centurion',
-    houseName: '3-Bedroom Family Home in Centurion',
+    houseName: "Parents' House in Centurion",
     houseDescription:
       'Normal family home in Centurion with normal money, a stocked fridge, and prepaid Wi-Fi — same Mama, Papa, Gogo, siblings & cousins nearby, same love and house rules.',
     startMoney: 5000,

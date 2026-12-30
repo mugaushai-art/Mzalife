@@ -21,7 +21,6 @@ import {
   performMusicGigAction,
   pitchInvestorAction,
   playMiniGameAction,
-  releaseMusicAction,
   runSyndicateMissionAction,
   runTenderStageAction,
   SA_PRIVATE_INVESTORS,
@@ -34,6 +33,32 @@ import {
   VENTURES_50_CATALOG,
   WORLD_COUNTRIES,
 } from '../game/mylife';
+import {
+  bookSpecificGigTierAction,
+  buildChoirScene,
+  buildDemoScene,
+  buildLabelOfferScene,
+  buildOpenMicScene,
+  buildProducerDealScene,
+  ensureMusicCareer,
+  evaluateGigTierLock,
+  evaluateMusicEligibility,
+  generateLabelOffer,
+  practiceMusicAction,
+  REAL_RELEASE_MIN_COSTS,
+  releaseProMusicAction,
+  resolveChoirScene,
+  resolveDemoScene,
+  resolveLabelOfferScene,
+  resolveOpenMicScene,
+  resolveProducerDealScene,
+  resolveTimeConflictAction,
+  setMusicRouteAction,
+  toggleMusicLessonsAction,
+  type MusicSceneModalData,
+} from '../game/musicCareerLadder';
+import { GamePill } from './shared/GameModalUI';
+import { EventCardModal } from './shared/EventCardModal';
 
 export type RealWorldHubKind =
   | 'music'
@@ -50,7 +75,7 @@ interface RealWorldHubModalsProps {
   onClose: () => void;
 }
 
-const MUSIC_GENRES: MusicGenre[] = ['Amapiano', 'Afropop', 'Hip-Hop', 'Gospel', 'House', 'Maskandi'];
+const MUSIC_GENRES: MusicGenre[] = ['Amapiano', 'Afropop', 'Hip-Hop', 'Gospel', 'Jazz', 'House', 'Maskandi'];
 
 const MINIGAME_CATEGORIES: ('ALL' | MiniGameCategory)[] = [
   'ALL',
@@ -88,8 +113,9 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
   const [releaseTitle, setReleaseTitle] = useState('Midnight in Jozi');
   const [releaseKind, setReleaseKind] = useState<'single' | 'ep' | 'album'>('single');
   const [releaseGenre, setReleaseGenre] = useState<MusicGenre>(sim.musicCareer?.genre ?? 'Amapiano');
-  const [studioBudget, setStudioBudget] = useState(2500);
-  const [marketingBudget, setMarketingBudget] = useState(2000);
+  const [studioBudget, setStudioBudget] = useState(REAL_RELEASE_MIN_COSTS.singleStudio + REAL_RELEASE_MIN_COSTS.singleProducer + REAL_RELEASE_MIN_COSTS.singleMixMaster);
+  const [marketingBudget, setMarketingBudget] = useState(REAL_RELEASE_MIN_COSTS.singlePrPromo);
+  const [activeMusicScene, setActiveMusicScene] = useState<MusicSceneModalData | null>(null);
 
   // Business / Entrepreneurship state
   const [bizTab, setBizTab] = useState<'companies' | 'found' | 'investors' | 'tenders'>('companies');
@@ -125,7 +151,11 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
     }
   };
 
-  const mus = sim.musicCareer;
+  const mus = kind === 'music' ? ensureMusicCareer(sim) : sim.musicCareer;
+  const musicEligibility = useMemo(
+    () => (kind === 'music' ? evaluateMusicEligibility(sim, releaseGenre) : null),
+    [kind, sim, releaseGenre]
+  );
   const ent = sim.entrepreneurship;
   const trv = sim.travelState;
   const mg = sim.miniGameStats;
@@ -177,6 +207,7 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
   };
 
   return (
+    <>
     <div
       role="dialog"
       aria-modal="true"
@@ -310,9 +341,170 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
 
         <div className="mz-modal-scroll">
           {/* ==================== 1. MUSIC STUDIO & TOURS ==================== */}
-          {kind === 'music' && (
+          {kind === 'music' && musicEligibility && mus && (
             <>
-              {/* Artist Economy Purple Card */}
+              {/* Eligibility Checklist & Locks */}
+              <div
+                className={`mz-card border-l-4 space-y-3 ${
+                  musicEligibility.overallStatus === 'locked'
+                    ? 'border-l-[#EF4444] border-[#EF4444]/40'
+                    : musicEligibility.overallStatus === 'restricted'
+                    ? 'border-l-[#F59E0B] border-[#F59E0B]/40'
+                    : 'border-l-[#22C55E] border-[#22C55E]/40'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                      Music Studio Eligibility Check
+                    </div>
+                    <div className="text-[15px] font-bold text-white mt-0.5 leading-[1.35]">
+                      {musicEligibility.overallStatus === 'locked'
+                        ? '🔒 New Recording Career Locked'
+                        : musicEligibility.overallStatus === 'restricted'
+                        ? '⚠️ Restricted Access — Complete Checklist'
+                        : '✅ Cleared for Recording & Live Bookings'}
+                    </div>
+                  </div>
+                  <GamePill
+                    tone={
+                      musicEligibility.overallStatus === 'locked'
+                        ? 'red'
+                        : musicEligibility.overallStatus === 'restricted'
+                        ? 'yellow'
+                        : 'green'
+                    }
+                  >
+                    {musicEligibility.isLegend ? 'LEGEND' : mus.musicMode && mus.musicMode !== 'none' ? mus.musicMode.replace('_', ' ').toUpperCase() : musicEligibility.overallStatus.toUpperCase()}
+                  </GamePill>
+                </div>
+
+                {musicEligibility.lockedHeadline && (
+                  <p className="text-[13px] text-[#FCA5A5] leading-[1.45] bg-[#0F1115] rounded-[12px] border border-[#2A2E38] p-3">
+                    {musicEligibility.lockedHeadline}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {musicEligibility.checklist.map((item) => (
+                    <div
+                      key={item.key}
+                      className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] px-3 py-2 text-[12px]"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span className="text-[#E5E7EB]">{item.label}</span>
+                        <span
+                          className={
+                            item.status === 'pass'
+                              ? 'text-[#4ADE80]'
+                              : item.status === 'warn'
+                              ? 'text-[#FDE047]'
+                              : 'text-[#F87171]'
+                          }
+                        >
+                          {item.status === 'pass' ? '✅' : item.status === 'warn' ? '⚠️' : '❌'} {item.valueText}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#9AA3B2] mt-0.5 leading-[1.35]">
+                        {item.reason}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Full-Time Job Conflict Options */}
+                {musicEligibility.hasFullTimeConflict && (
+                  <div className="rounded-[12px] bg-[#0F1115] border border-[#F59E0B]/40 p-3 space-y-2">
+                    <div className="text-[12px] font-bold text-[#FDE047]">
+                      ⏱️ Time Budget Conflict: {musicEligibility.timeBudgetLabel} (Burnout drops Health &amp; Mood)
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = resolveTimeConflictAction(sim, 'quit');
+                          notify(res.state, res.msg, res.ok);
+                        }}
+                        className="min-h-[38px] rounded-[10px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[12px] font-bold text-white"
+                      >
+                        Quit Job
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = resolveTimeConflictAction(sim, 'part_time');
+                          notify(res.state, res.msg, res.ok);
+                        }}
+                        className="min-h-[38px] rounded-[10px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[12px] font-bold text-white"
+                      >
+                        Go Part-Time (20h)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = resolveTimeConflictAction(sim, 'use_leave');
+                          notify(res.state, res.msg, res.ok);
+                        }}
+                        className="min-h-[38px] rounded-[10px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[12px] font-bold text-white"
+                      >
+                        Use 5 Leave Days (1 Single)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = resolveTimeConflictAction(sim, 'hobby');
+                          notify(res.state, res.msg, res.ok);
+                        }}
+                        className="min-h-[38px] rounded-[10px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[12px] font-bold text-white"
+                      >
+                        Music as Hobby
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Suggested Routes when locked/restricted */}
+                {musicEligibility.suggestedRoutes.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#9AA3B2]">
+                      Suggested Routes
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {musicEligibility.suggestedRoutes.map((sr) => (
+                        <button
+                          key={sr.id}
+                          type="button"
+                          onClick={() => {
+                            if (sr.id === 'gospel_choir') {
+                              const res = setMusicRouteAction(sim, 'gospel_choir');
+                              setReleaseGenre('Gospel');
+                              notify(res.state, res.msg, res.ok);
+                            } else if (sr.id === 'producer') {
+                              const res = setMusicRouteAction(sim, 'producer');
+                              notify(res.state, res.msg, res.ok);
+                            } else if (sr.id === 'hobby') {
+                              const res = setMusicRouteAction(sim, 'hobby');
+                              notify(res.state, res.msg, res.ok);
+                            } else if (sr.id === 'lessons') {
+                              const res = toggleMusicLessonsAction(sim);
+                              notify(res.state, res.msg, res.ok);
+                            } else if (sr.id === 'open_mic') {
+                              setActiveMusicScene(buildOpenMicScene(sim));
+                            } else if (sr.id === 'demo') {
+                              setActiveMusicScene(buildDemoScene(sim));
+                            }
+                          }}
+                          className="min-h-[36px] px-3 rounded-full bg-[#1F232E] hover:bg-[#2A3040] border border-[#3B82F6]/40 text-white text-[12px] font-bold"
+                        >
+                          {sr.emoji} {sr.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Artist Economy Purple Card (kept intact) */}
               <div className="mz-card border-[#A855F7]/50">
                 <div className="text-[12px] font-bold uppercase tracking-wider text-[#A855F7] leading-[1.4]">
                   Artist Economy
@@ -320,32 +512,146 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                 <div className="text-[15px] font-semibold text-white mt-1 leading-[1.4] whitespace-normal break-words">
                   R0 Fixed Monthly Salary — Earnings via Live Gigs &amp; Streaming Royalties
                 </div>
-                <div className="mt-3 text-[13px] font-semibold text-[#C084FC] tabular-nums">
-                  Music Fame: {sim.musicFame ?? 0}%
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold text-[#C084FC] tabular-nums">
+                  <span>Music Fame: {sim.musicFame ?? 0}%</span>
+                  <span className="text-[#E5E7EB]">Vocals: {mus.vocalSkill ?? 0}/100</span>
+                  <span className="text-[#E5E7EB]">Production: {mus.productionSkill ?? 0}/100</span>
                 </div>
                 <div className="grid grid-cols-3 gap-3 mt-3 tabular-nums">
                   <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
                     <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Total Streams</div>
                     <div className="text-[14px] font-bold text-white mt-1 break-words">
-                      {(mus?.totalStreams ?? 0).toLocaleString('en-ZA')}
+                      {(mus.totalStreams ?? 0).toLocaleString('en-ZA')}
                     </div>
                   </div>
                   <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
                     <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Gigs Played</div>
                     <div className="text-[14px] font-bold text-white mt-1">
-                      {mus?.gigsPlayed ?? 0}
+                      {mus.gigsPlayed ?? 0}
                     </div>
                   </div>
                   <div className="rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 min-w-0">
                     <div className="text-[11px] text-[#9AA3B2] leading-[1.3]">Ownership</div>
                     <div className="text-[14px] font-bold text-[#22C55E] mt-1">
-                      {mus?.masterOwnershipPct ?? 100}%
+                      {mus.masterOwnershipPct ?? 100}%
                     </div>
                   </div>
                 </div>
+                {(mus.labelContract || mus.producerDeal || (mus.labelDebtZar ?? 0) > 0) && (
+                  <div className="mt-3 rounded-[12px] bg-[#0F1115] border border-[#2A2E38] p-3 text-[12px] space-y-1 text-[#C7CDD6]">
+                    {mus.producerDeal && (
+                      <div>🎛️ Producer Deal: <span className="text-white font-semibold">{mus.producerDeal.producerName}</span> ({mus.producerDeal.ownershipCutPct}% cut, 35% off studio)</div>
+                    )}
+                    {mus.labelContract && (
+                      <div>
+                        ✍️ Label: <span className="text-white font-semibold">{mus.labelContract.labelName}</span> · {mus.labelContract.royaltyPct}% royalty · Albums {mus.labelContract.albumsDelivered}/{mus.labelContract.albumsOwed}
+                        {mus.labelContract.is360Deal && <span className="ml-1.5 text-[#F87171] font-bold">(360 DEAL)</span>}
+                      </div>
+                    )}
+                    {(mus.labelDebtZar ?? 0) > 0 && (
+                      <div className="text-[#FDE047] font-semibold">Unrecouped Label Debt: {formatRand(mus.labelDebtZar ?? 0)}</div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Perform Live Gig Section — 2-column grid gap 10px */}
+              {/* Career Ladder Steps (1–6) */}
+              <div className="mz-card space-y-2.5">
+                <h3 className="text-[16px] font-bold text-white leading-[1.35]">
+                  🪜 Career Ladder — Build From Zero
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canJoinChoir}
+                    onClick={() => setActiveMusicScene(buildChoirScene(sim))}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">1. {mus.choirJoined ? '✅ In Choir' : 'Join Choir'}</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">School (10–18) or Gospel Church Choir</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canPracticeOrLessons}
+                    onClick={() => {
+                      const res = toggleMusicLessonsAction(sim);
+                      notify(res.state, res.msg, res.ok);
+                    }}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">
+                      {mus.lessonEnrolled ? '✅ Vocal Lessons (R500/mo)' : '🎙️ Vocal Lessons (R500/mo)'}
+                    </div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">Tap to {mus.lessonEnrolled ? 'pause' : 'enroll'} monthly training</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canPracticeOrLessons}
+                    onClick={() => {
+                      const res = practiceMusicAction(sim, 'vocals');
+                      notify(res.state, res.msg, res.ok);
+                    }}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">🎵 Practice Singing / Writing</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">Free skill grind (+3 to +7 Vocals)</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canPracticeOrLessons}
+                    onClick={() => {
+                      const res = practiceMusicAction(sim, 'production');
+                      notify(res.state, res.msg, res.ok);
+                    }}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">🎛️ Practice Beats / Mixing</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">Free skill grind (+3 to +7 Production)</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canOpenMic}
+                    onClick={() => setActiveMusicScene(buildOpenMicScene(sim))}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">2. 🎤 Open Mic &amp; Showcase</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">R0–R150 tips · build 0–500 local fans</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canRecordDemo}
+                    onClick={() => setActiveMusicScene(buildDemoScene(sim))}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">3. 📱 Record Demo (R0–R650)</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">Post TikTok/YouTube · small viral chance</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canSignProducer}
+                    onClick={() => setActiveMusicScene(buildProducerDealScene(sim))}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">4. {mus.producerDeal ? `✅ ${mus.producerDeal.producerName}` : 'Indie Producer Deal'}</div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">Trade % ownership for pro sound &amp; discounts</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!musicEligibility.canRequestLabel}
+                    onClick={() => setActiveMusicScene(buildLabelOfferScene(generateLabelOffer(sim)))}
+                    className="text-left rounded-[12px] bg-[#1F232E] hover:bg-[#2A3040] disabled:opacity-45 border border-[#2A2E38] p-3"
+                  >
+                    <div className="text-[13px] font-bold text-white">
+                      6. {mus.labelContract ? `✅ ${mus.labelContract.labelName}` : 'Record Label Offer'}
+                    </div>
+                    <div className="text-[11px] text-[#9AA3B2] mt-0.5">
+                      {mus.labelContract ? 'Contract active' : 'Needs Fame 15+ or 500 fans or 10k streams'}
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Perform Live Gig Section — hides purple button when locked; greyed out locked cards */}
               <div className="mz-card">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -353,53 +659,68 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                       🎤 Perform Live Gig / Tour Date
                     </h3>
                     <p className="text-[13px] text-[#9AA3B2] mt-1 leading-[1.4] whitespace-normal break-words">
-                      Booking fee scales from R0–R150 Open Mic to R50,000–R250,000 Major Festivals by Fame.
+                      Tap any unlocked venue below. Locked stages show exactly what you still need.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!sim.alive || sim.age < 15 || Boolean(sim.prison?.inPrison)}
-                    onClick={() => {
-                      const res = performMusicGigAction(sim);
-                      notify(res.state, res.msg, res.ok);
-                    }}
-                    className="shrink-0 min-h-[44px] px-5 rounded-full bg-[#A855F7] hover:bg-[#9333EA] text-white text-[13px] font-bold disabled:bg-[#2A2E38] disabled:text-[#9AA3B2]"
-                  >
-                    Play Live Gig
-                  </button>
+                  {musicEligibility.canPlayLiveGigButton && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = performMusicGigAction(sim);
+                        notify(res.state, res.msg, res.ok);
+                      }}
+                      className="shrink-0 min-h-[44px] px-5 rounded-full bg-[#A855F7] hover:bg-[#9333EA] text-white text-[13px] font-bold"
+                    >
+                      Play Live Gig
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-[10px] mt-4">
                   {MUSIC_BOOKING_TIERS.map((tier) => {
-                    const activeTier = (sim.musicFame ?? 0) >= tier.minFame;
+                    const lock = evaluateGigTierLock(sim, tier.id);
                     return (
-                      <div
+                      <button
                         key={tier.id}
-                        className={`rounded-[14px] border p-3 min-w-0 ${
-                          activeTier
-                            ? 'border-[#A855F7]/60 bg-[#0F1115] text-white'
-                            : 'border-[#2A2E38] bg-[#0F1115] text-[#9AA3B2]'
+                        type="button"
+                        disabled={!lock.unlocked}
+                        onClick={() => {
+                          const res = bookSpecificGigTierAction(sim, tier.id);
+                          notify(res.state, res.msg, res.ok);
+                        }}
+                        className={`text-left rounded-[14px] border p-3 min-w-0 transition-colors ${
+                          lock.unlocked
+                            ? 'border-[#A855F7]/60 bg-[#0F1115] hover:bg-[#1F232E] text-white cursor-pointer'
+                            : 'border-[#2A2E38] bg-[#0F1115]/60 text-[#6B7280] opacity-60 cursor-not-allowed'
                         }`}
                       >
                         <div className="text-[13px] font-semibold leading-[1.35] whitespace-normal break-words">
-                          {tier.name}
+                          {lock.unlocked ? tier.name : `🔒 ${tier.name}`}
                         </div>
                         <div className="text-[12px] text-[#22C55E] tabular-nums mt-1 leading-[1.35] whitespace-normal break-words">
                           {formatRand(tier.minFee)}–{formatRand(tier.maxFee)}
                         </div>
-                        <div className="text-[11px] text-[#9AA3B2] mt-0.5 tabular-nums">
-                          {tier.minFame}+ Fame
+                        <div className="text-[11px] text-[#9AA3B2] mt-0.5 leading-[1.3]">
+                          {lock.unlocked ? `${tier.minFame}+ Fame · Tap to play` : lock.reason}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Release Single / EP / Album */}
+              {/* Release Single / EP / Album (Realistic Costs + 70/20/10 Odds) */}
               <div className="mz-card space-y-3">
-                <h3 className="text-[16px] font-bold text-white leading-[1.35]">
-                  💿 Record &amp; Release Project
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[16px] font-bold text-white leading-[1.35]">
+                    💿 Step 5: Record &amp; Release Project
+                  </h3>
+                  <span className="text-[11px] text-[#9AA3B2]">70% Flop · 20% Mid · 10% Hit base</span>
+                </div>
+                {!musicEligibility.canRecordProSingle && (
+                  <div className="rounded-[12px] bg-[#0F1115] border border-[#EF4444]/40 px-3 py-2 text-[12px] text-[#FCA5A5]">
+                    🔒 Pro release locked — check age, time budget, Skill 30+, and 150+ local following above. (Use Step 3 Demo while building up.)
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -410,12 +731,25 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                   />
                   <select
                     value={releaseKind}
-                    onChange={(e) => setReleaseKind(e.target.value as 'single' | 'ep' | 'album')}
+                    onChange={(e) => {
+                      const k = e.target.value as 'single' | 'ep' | 'album';
+                      setReleaseKind(k);
+                      if (k === 'single') {
+                        setStudioBudget(9500);
+                        setMarketingBudget(2500);
+                      } else if (k === 'ep') {
+                        setStudioBudget(32000);
+                        setMarketingBudget(13000);
+                      } else {
+                        setStudioBudget(85000);
+                        setMarketingBudget(35000);
+                      }
+                    }}
                     className="min-h-[44px] rounded-[12px] bg-[#0F1115] border border-[#2A2E38] px-3 py-2 text-[13px] text-white"
                   >
-                    <option value="single">Single</option>
-                    <option value="ep">EP (Extended Play)</option>
-                    <option value="album">Full Studio Album</option>
+                    <option value="single">Single (min R12k)</option>
+                    <option value="ep">EP (min R45k)</option>
+                    <option value="album">Full Studio Album (min R120k)</option>
                   </select>
                   <select
                     value={releaseGenre}
@@ -431,11 +765,11 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
                   <label className="block space-y-1">
-                    <span className="text-[#9AA3B2]">Studio Production: {formatRand(studioBudget)}</span>
+                    <span className="text-[#9AA3B2]">Studio, Producer &amp; Mix: {formatRand(studioBudget)}</span>
                     <input
                       type="range"
-                      min={0}
-                      max={25000}
+                      min={releaseKind === 'album' ? 85000 : releaseKind === 'ep' ? 32000 : 9500}
+                      max={releaseKind === 'album' ? 250000 : releaseKind === 'ep' ? 95000 : 45000}
                       step={500}
                       value={studioBudget}
                       onChange={(e) => setStudioBudget(Number(e.target.value))}
@@ -443,11 +777,11 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                     />
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-[#9AA3B2]">Promo &amp; PR Budget: {formatRand(marketingBudget)}</span>
+                    <span className="text-[#9AA3B2]">Video, PR &amp; Promo: {formatRand(marketingBudget)}</span>
                     <input
                       type="range"
-                      min={0}
-                      max={25000}
+                      min={releaseKind === 'album' ? 35000 : releaseKind === 'ep' ? 13000 : 2500}
+                      max={releaseKind === 'album' ? 150000 : releaseKind === 'ep' ? 60000 : 40000}
                       step={500}
                       value={marketingBudget}
                       onChange={(e) => setMarketingBudget(Number(e.target.value))}
@@ -457,9 +791,9 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                 </div>
                 <button
                   type="button"
-                  disabled={!sim.alive || sim.age < 13 || sim.money < studioBudget + marketingBudget}
+                  disabled={!musicEligibility.canRecordProSingle}
                   onClick={() => {
-                    const res = releaseMusicAction(sim, {
+                    const res = releaseProMusicAction(sim, {
                       title: releaseTitle,
                       kind: releaseKind,
                       genre: releaseGenre,
@@ -470,29 +804,68 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
                   }}
                   className="w-full min-h-[44px] rounded-full bg-[#A855F7] hover:bg-[#9333EA] text-white text-[14px] font-bold disabled:bg-[#2A2E38] disabled:text-[#9AA3B2]"
                 >
-                  Release {releaseKind.toUpperCase()} ({formatRand(studioBudget + marketingBudget)} Total)
+                  Release {releaseKind.toUpperCase()} ({formatRand(Math.round((studioBudget + marketingBudget) * (mus.producerDeal ? 0.65 : 1) * (mus.labelContract ? 0.5 : 1)))} Upfront)
                 </button>
+              </div>
+
+              {/* Music History Timeline */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-white/60">
+                  Music History Timeline ({mus.history?.length ?? 0})
+                </h3>
+                {(mus.history ?? []).length === 0 ? (
+                  <p className="text-xs text-white/50">No music history yet. Start with choir, lessons, or an open mic.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(mus.history ?? []).slice(0, 12).map((h) => (
+                      <div
+                        key={h.id}
+                        className="rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs flex items-center justify-between gap-2"
+                      >
+                        <span className="text-white/90">{h.label}</span>
+                        <span className="text-[11px] text-[#9AA3B2] shrink-0 tabular-nums">Age {h.age}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Discography */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-white/60">
-                  Your Discography ({mus?.releases.length ?? 0})
+                  Your Discography ({mus.releases.length})
                 </h3>
-                {(mus?.releases ?? []).length === 0 ? (
-                  <p className="text-xs text-white/50">No releases yet. Drop your first track above!</p>
+                {mus.releases.length === 0 ? (
+                  <p className="text-xs text-white/50">No releases yet. Build your ladder and drop a demo first!</p>
                 ) : (
-                  (mus?.releases ?? []).map((r) => (
+                  mus.releases.map((r) => (
                     <div
                       key={r.id}
                       className="rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="font-bold truncate">
-                          {r.title} <span className="text-white/55">({r.kind.toUpperCase()} · {r.genre})</span>
+                          {r.title}{' '}
+                          <span className="text-white/55">
+                            ({r.isDemo ? 'DEMO' : r.kind.toUpperCase()} · {r.genre})
+                          </span>
+                          {r.outcome && (
+                            <span
+                              className={`ml-1.5 text-[10px] font-bold uppercase ${
+                                r.outcome === 'hit'
+                                  ? 'text-[#4ADE80]'
+                                  : r.outcome === 'moderate'
+                                  ? 'text-[#FDE047]'
+                                  : 'text-[#F87171]'
+                              }`}
+                            >
+                              {r.outcome}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-white/60 tabular-nums">
-                          Quality {r.qualityScore}/100 · Territory: ZA {r.territorySplit.saPct}% / Africa {r.territorySplit.africaPct}% / Global {r.territorySplit.globalPct}%
+                          Quality {r.qualityScore}/100 · Ownership {r.masterOwnershipPct}%
+                          {r.producerName ? ` · Prod. ${r.producerName}` : ''}
                         </div>
                       </div>
                       <div className="text-right shrink-0 tabular-nums">
@@ -1276,5 +1649,51 @@ export const RealWorldHubModals: React.FC<RealWorldHubModalsProps> = ({
         </div>
       </div>
     </div>
+
+    {activeMusicScene && (
+      <EventCardModal
+        emoji={
+          activeMusicScene.onResolveKind === 'choir'
+            ? '🎶'
+            : activeMusicScene.onResolveKind === 'open_mic'
+            ? '🎤'
+            : activeMusicScene.onResolveKind === 'demo'
+            ? '📱'
+            : activeMusicScene.onResolveKind === 'producer_deal'
+            ? '🎛️'
+            : '✍️'
+        }
+        category={`MUSIC · ${activeMusicScene.onResolveKind.replace(/_/g, ' ').toUpperCase()}`}
+        title={activeMusicScene.title}
+        story={`${activeMusicScene.speaker}: ${activeMusicScene.narrative}`}
+        theme={activeMusicScene.accent === 'red' ? 'danger' : 'music'}
+        onClose={() => setActiveMusicScene(null)}
+        choices={activeMusicScene.choices.slice(0, 4).map((c) => ({
+          id: c.id,
+          label: `${c.emoji} ${c.label}`,
+          subtitle: c.subtitle,
+        }))}
+        onChoose={(cid) => {
+          const scene = activeMusicScene;
+          setActiveMusicScene(null);
+          let res: { state: SimState; ok: boolean; msg: string };
+          if (scene.onResolveKind === 'choir') {
+            res = resolveChoirScene(sim, cid);
+          } else if (scene.onResolveKind === 'open_mic') {
+            res = resolveOpenMicScene(sim, cid, scene.payload?.rival);
+          } else if (scene.onResolveKind === 'demo') {
+            res = resolveDemoScene(sim, cid);
+          } else if (scene.onResolveKind === 'producer_deal') {
+            res = resolveProducerDealScene(sim, cid, scene.payload as any);
+          } else if (scene.onResolveKind === 'label_offer') {
+            res = resolveLabelOfferScene(sim, cid, scene.payload as any);
+          } else {
+            res = { state: sim, ok: true, msg: 'Done.' };
+          }
+          notify(res.state, res.msg, res.ok);
+        }}
+      />
+    )}
+    </>
   );
 };

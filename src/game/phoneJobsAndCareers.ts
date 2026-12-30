@@ -115,6 +115,8 @@ export interface MusicHobbyState {
     advanceZar: number;
     monthlyIncomeZar: number;
   } | null;
+  lastPracticeTurnKey?: string;
+  lastPracticeScenarioId?: string;
 }
 
 export interface MinistryCareerState {
@@ -123,6 +125,10 @@ export interface MinistryCareerState {
   congregationSize: number;
   churchName: string | null;
   ordinationPending: boolean;
+  lastVolunteerTurnKey?: string;
+  lastYouthTurnKey?: string;
+  lastGrowTurnKey?: string;
+  lastScenarioId?: string;
 }
 
 export interface PoliticsCampaignState {
@@ -1636,6 +1642,69 @@ export function practiceMusicHobby<T extends PhoneSimLike>(sim: T): { state: T; 
   };
 }
 
+export function applyMusicPracticeOutcome<T extends PhoneSimLike>(
+  sim: T,
+  opts: {
+    turnKey: string;
+    scenarioId: string;
+    scenarioTitle: string;
+    outcomeText: string;
+    skillDelta: number;
+    happinessDelta: number;
+    followersDelta?: number;
+    moneyDelta?: number;
+    viralChance?: number;
+    quality: 'great' | 'mixed' | 'bad';
+  },
+  rng: () => number = Math.random
+): { state: T; summaryChips: string[]; wentViral: boolean } {
+  const m: MusicHobbyState = { ...DEFAULT_MUSIC_HOBBY, ...(sim.musicHobby ?? {}) };
+  m.practiceLevel = Math.max(0, Math.min(100, m.practiceLevel + opts.skillDelta));
+  m.lastPracticeTurnKey = opts.turnKey;
+  m.lastPracticeScenarioId = opts.scenarioId;
+
+  let followersGain = opts.followersDelta ?? 0;
+  let wentViral = false;
+  if (opts.quality === 'great' && opts.viralChance && rng() < opts.viralChance) {
+    wentViral = true;
+    followersGain += 120 + Math.floor(rng() * 180);
+  }
+  if (followersGain > 0) {
+    m.followers += followersGain;
+  }
+
+  const nextMoney = sim.money + (opts.moneyDelta ?? 0);
+  const nextHappy = Math.max(0, Math.min(100, sim.stats.happiness + opts.happinessDelta));
+  const chips: string[] = [
+    `Skill ${opts.skillDelta >= 0 ? '+' : ''}${opts.skillDelta}%`,
+    `Happiness ${opts.happinessDelta >= 0 ? '+' : ''}${opts.happinessDelta}`,
+  ];
+  if (followersGain > 0) chips.push(`Followers +${followersGain}`);
+  if (opts.moneyDelta) chips.push(`${opts.moneyDelta > 0 ? '+' : ''}R${opts.moneyDelta.toLocaleString('en-ZA')}`);
+  if (wentViral) chips.push('🔥 Mini-Viral!');
+
+  return {
+    state: {
+      ...sim,
+      money: nextMoney,
+      musicHobby: m,
+      stats: { ...sim.stats, happiness: nextHappy },
+      logs: [
+        ...sim.logs,
+        {
+          id: `log_mus_sc_${Date.now()}`,
+          age: sim.age,
+          months: sim.months ?? 0,
+          text: `Age ${sim.age}: Music Practice (${opts.scenarioTitle}) — ${opts.outcomeText} [${chips.join(', ')}]`,
+          tone: opts.quality === 'great' ? 'good' : opts.quality === 'bad' ? 'bad' : 'normal',
+        },
+      ],
+    },
+    summaryChips: chips,
+    wentViral,
+  };
+}
+
 export function releaseHobbySong<T extends PhoneSimLike>(
   sim: T,
   customTitle?: string,
@@ -1941,6 +2010,107 @@ export function advanceMinistryAction<T extends PhoneSimLike>(
       ],
     },
     msg: `Church grew to ${min.congregationSize} members!`,
+  };
+}
+
+export function applyMinistrySceneOutcome<T extends PhoneSimLike>(
+  sim: T,
+  opts: {
+    action: 'volunteer' | 'lead_youth' | 'grow_church';
+    turnKey: string;
+    scenarioId: string;
+    scenarioTitle: string;
+    outcomeText: string;
+    faithDelta: number;
+    membersDelta: number;
+    happinessDelta: number;
+    karmaDelta: number;
+    moneyDelta?: number;
+    quality: 'great' | 'mixed' | 'bad';
+  }
+): { state: T; summaryChips: string[] } {
+  const min: MinistryCareerState = { ...DEFAULT_MINISTRY_STATE, ...(sim.ministryCareer ?? {}) };
+  min.faith = Math.max(0, Math.min(100, min.faith + opts.faithDelta));
+  min.congregationSize = Math.max(0, min.congregationSize + opts.membersDelta);
+  min.lastScenarioId = opts.scenarioId;
+
+  if (opts.action === 'volunteer') {
+    min.lastVolunteerTurnKey = opts.turnKey;
+    if (opts.quality !== 'bad' && min.stage === 'none') min.stage = 'volunteer';
+  } else if (opts.action === 'lead_youth') {
+    min.lastYouthTurnKey = opts.turnKey;
+    if (opts.quality !== 'bad' && (min.stage === 'none' || min.stage === 'volunteer')) {
+      min.stage = 'youth_leader';
+    }
+  } else {
+    min.lastGrowTurnKey = opts.turnKey;
+  }
+
+  let popup = sim.pendingPhoneJobPopup ?? null;
+  if (
+    opts.action !== 'grow_church' &&
+    min.faith >= 60 &&
+    min.congregationSize >= 35 &&
+    min.stage !== 'pastor'
+  ) {
+    min.ordinationPending = true;
+    popup = {
+      kind: 'ordination',
+      title: 'Ordination Invitation!',
+      company: 'Community Fellowship',
+      jobTitle: 'Pastor / Minister',
+      body: `Your congregation (${min.congregationSize} members) wants to ordain you as Pastor / Minister!`,
+    };
+  }
+
+  let nextJob = sim.job;
+  if (opts.action === 'grow_church' && min.stage === 'pastor') {
+    const offerings = Math.max(4500, Math.round(min.congregationSize * 95));
+    nextJob = sim.job
+      ? { ...sim.job, monthlySalary: offerings }
+      : {
+          id: 'pastor_prophet',
+          title: 'Pastor / Minister',
+          workplace: min.churchName ?? 'New Hope Fellowship',
+          monthlySalary: offerings,
+          sector: 'Community',
+          hoursPerWeek: 34,
+          promotions: 0,
+        };
+  }
+
+  const nextHappy = Math.max(0, Math.min(100, sim.stats.happiness + opts.happinessDelta));
+  const nextKarma = Math.max(0, Math.min(100, (sim.karma ?? 50) + opts.karmaDelta));
+  const nextMoney = sim.money + (opts.moneyDelta ?? 0);
+
+  const chips: string[] = [];
+  if (opts.faithDelta) chips.push(`Faith ${opts.faithDelta > 0 ? '+' : ''}${opts.faithDelta}%`);
+  if (opts.membersDelta) chips.push(`Members ${opts.membersDelta > 0 ? '+' : ''}${opts.membersDelta}`);
+  if (opts.happinessDelta) chips.push(`Happiness ${opts.happinessDelta > 0 ? '+' : ''}${opts.happinessDelta}`);
+  if (opts.karmaDelta) chips.push(`Karma ${opts.karmaDelta > 0 ? '+' : ''}${opts.karmaDelta}`);
+  if (opts.moneyDelta) chips.push(`${opts.moneyDelta > 0 ? '+' : ''}R${opts.moneyDelta.toLocaleString('en-ZA')}`);
+
+  return {
+    state: {
+      ...sim,
+      money: nextMoney,
+      karma: nextKarma,
+      ministryCareer: min,
+      job: nextJob,
+      pendingPhoneJobPopup: popup,
+      stats: { ...sim.stats, happiness: nextHappy },
+      logs: [
+        ...sim.logs,
+        {
+          id: `log_min_sc_${Date.now()}`,
+          age: sim.age,
+          months: sim.months ?? 0,
+          text: `Age ${sim.age}: Ministry (${opts.scenarioTitle}) — ${opts.outcomeText} [${chips.join(', ')}]`,
+          tone: opts.quality === 'great' ? 'good' : opts.quality === 'bad' ? 'bad' : 'normal',
+        },
+      ],
+    },
+    summaryChips: chips,
   };
 }
 

@@ -15,6 +15,7 @@ export type LifeSectionId =
   | 'work'
   | 'activities'
   | 'threats'
+  | 'referee'
   | 'school'
   | 'football'
   | 'music'
@@ -40,6 +41,7 @@ export const LIFE_SECTIONS: Record<LifeSectionId, LifeSectionMeta> = {
   work: { id: 'work', emoji: '💼', label: 'Work', shortLabel: 'Work' },
   activities: { id: 'activities', emoji: '🎯', label: 'Activities', shortLabel: 'Activities' },
   threats: { id: 'threats', emoji: '⚠️', label: 'Threats', shortLabel: 'Threats' },
+  referee: { id: 'referee', emoji: '🏁', label: 'Referee', shortLabel: 'Referee' },
   school: { id: 'school', emoji: '🎒', label: 'School', shortLabel: 'School' },
   football: { id: 'football', emoji: '⚽', label: 'Football', shortLabel: 'Team' },
   music: { id: 'music', emoji: '🎵', label: 'Music Studio', shortLabel: 'Studio' },
@@ -116,6 +118,7 @@ export function resolveLogSectionId(entry: Pick<LogItem, 'text' | 'sectionId' | 
   const low = text.toLowerCase();
 
   if (/^\[threat:|death threat|viral thread|stalker|doxx|hijack|extortion|assassination|unknown number|saps threat|warning sign/i.test(low)) return 'threats';
+  if (/referee|safa regional|abc motsepe|betway premiership|whistle|match report/i.test(low)) return 'referee';
   if (/^\[(workplace|workmate|hr desk|hr|promotion|raise)\]/.test(low)) return 'work';
   if (/\b(work harder|overtime|payslip|line manager|colleague|sick day|annual leave|grievance|union|promoted to|salary raise|suck up)\b/.test(low)) return 'work';
   if (/\b(football|soccer|psl|kaizer chiefs|orlando pirates|sundowns|stadium match|shebeen match|pitch|scouted|hat-trick|football training)\b/.test(low)) return 'football';
@@ -180,6 +183,13 @@ export function getSectionButtonMeta(
         label: 'Back to Threats',
       };
     }
+    case 'referee':
+      if (sim.job?.id !== 'soccer_ref' || !sim.refereeCareer?.active) return null;
+      return {
+        sectionId: 'referee',
+        emoji: '🏁',
+        label: 'Back to Referee',
+      };
     case 'work':
       if (sim.job) {
         return {

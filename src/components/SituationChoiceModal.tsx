@@ -1,18 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Dices } from 'lucide-react';
 import {
   EffectBadge,
   getSituationPresentation,
   LogItem,
   SituationCharacter,
 } from '../game/mylife';
-import {
-  GameCard,
-  GameChoiceRow,
-  GameModalShell,
-  GamePill,
-  type GamePillTone,
-} from './shared/GameModalUI';
+import { EventCardModal, type EventCardTheme } from './shared/EventCardModal';
 
 export interface ResolvedSituationOutcome {
   text: string;
@@ -30,53 +23,51 @@ interface SituationChoiceModalProps {
   onDismissResolved?: () => void;
 }
 
-function getChoiceIcon(label: string, hasHighRisk: boolean): string {
-  const low = label.toLowerCase();
-  if (hasHighRisk) return '⚠️';
-  if (/call|phone|text|message|whatsapp/.test(low)) return '📱';
-  if (/run|walk away|leave|ignore|decline|skip|refuse/.test(low)) return '🚪';
-  if (/pay|buy|spend|accept|offer|money|tip|bribe/.test(low)) return '💸';
-  if (/police|report|saps|court|lawyer/.test(low)) return '👮';
-  if (/help|support|talk|honest|apolog|truth|kind/.test(low)) return '🤝';
-  if (/fight|hit|argue|confront|shout|attack/.test(low)) return '🔥';
-  if (/flirt|date|kiss|love|hug/.test(low)) return '❤️';
-  if (/study|work|practice|focus|train/.test(low)) return '💪';
-  return '🎯';
-}
-
-function getCategoryAccent(categoryLabel: string): {
-  accent: 'red' | 'green' | 'amber' | 'blue';
-  tone: GamePillTone;
-  emoji: string;
+function resolveCategoryAndTheme(rawText: string, hasFriend: boolean): {
+  category: string;
+  theme: EventCardTheme;
+  fallbackEmoji: string;
 } {
-  switch (categoryLabel) {
-    case 'Prison':
-      return { accent: 'red', tone: 'red', emoji: '🔒' };
-    case 'Career':
-      return { accent: 'blue', tone: 'neutral', emoji: '💼' };
-    case 'School':
-      return { accent: 'blue', tone: 'neutral', emoji: '🎒' };
-    case 'Family':
-      return { accent: 'green', tone: 'green', emoji: '👨‍👩‍👧' };
-    case 'Friend':
-      return { accent: 'amber', tone: 'yellow', emoji: '🤝' };
-    case 'Driving':
-      return { accent: 'amber', tone: 'orange', emoji: '🚗' };
-    default:
-      return { accent: 'blue', tone: 'neutral', emoji: '🎯' };
+  if (hasFriend) return { category: 'SOCIAL · FRIEND', theme: 'family', fallbackEmoji: '🤝' };
+  if (/prison|cell|warder|inmate|parole|psl_/i.test(rawText)) {
+    return { category: 'PRISON · INCIDENT', theme: 'danger', fallbackEmoji: '🔒' };
   }
+  if (/dad|baba|father|mama|mom|mother|call/i.test(rawText) && /call|phone|ring|buzz/i.test(rawText)) {
+    return { category: 'FAMILY · CALL', theme: 'family', fallbackEmoji: '📞' };
+  }
+  if (/parent|mom|dad|mama|baba|family|sibling|sister|brother|gogo/i.test(rawText)) {
+    return { category: 'FAMILY · LIFE', theme: 'family', fallbackEmoji: '👨‍👩‍👧' };
+  }
+  if (/date|dating|partner|love|kiss|romance|flirt|wife|husband|lobola/i.test(rawText)) {
+    return { category: 'ROMANCE · LIFE', theme: 'romance', fallbackEmoji: '❤️' };
+  }
+  if (/money|cash|loan|debt|invest|bank|scam|tax|sars|bonus|rent/i.test(rawText)) {
+    return { category: 'MONEY · DECISION', theme: 'money', fallbackEmoji: '💰' };
+  }
+  if (/school|study|grade|exam|teacher|principal|university|class/i.test(rawText)) {
+    return { category: 'SCHOOL · LIFE', theme: 'work', fallbackEmoji: '🎒' };
+  }
+  if (/music|song|studio|gig|album|label|producer|amapiano/i.test(rawText)) {
+    return { category: 'MUSIC · CAREER', theme: 'music', fallbackEmoji: '🎵' };
+  }
+  if (/race|car|drive|license|hijack|traffic/i.test(rawText)) {
+    return { category: 'DRIVING · INCIDENT', theme: 'money', fallbackEmoji: '🚗' };
+  }
+  if (/job|work|boss|career|salary|client|vip|office|hr/i.test(rawText)) {
+    return { category: 'WORK · EVENT', theme: 'work', fallbackEmoji: '💼' };
+  }
+  return { category: 'LIFE · EVENT', theme: 'neutral', fallbackEmoji: '✨' };
 }
 
 /**
- * Unified dark EventSceneModal for ALL Life Events (VIP Client, Career, School,
- * Family, Friend, Driving, Prison, and Outcomes). Identical visual style to
- * DangerEventModal — dark #0F1115 card, pill badge, grey story card, emoji choice rows.
+ * Unified locked EventCardModal for ALL Life Events (Dad/Mama calls, VIP Client,
+ * Career, School, Family, Friend, Driving, Prison, and Outcomes).
+ * No white modal, no Choose pill, no circular icons, no Surprise me button.
  */
 export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
   entry,
   resolvedOutcome,
   onSelectChoice,
-  onDismissPending,
   onDismissResolved,
 }) => {
   const [closing, setClosing] = useState(false);
@@ -90,7 +81,7 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
     setClosing(true);
     window.setTimeout(() => {
       onDismissResolved();
-    }, 100);
+    }, 80);
   };
 
   useEffect(() => {
@@ -109,40 +100,32 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
     const effects = resolvedOutcome.effects ?? [];
     const hasNeg = effects.some((e) => !e.positive);
     return (
-      <GameModalShell
-        ariaLabel={resolvedOutcome.title ?? 'Outcome'}
-        badgeText={`${resolvedOutcome.emoji ?? '✅'} OUTCOME`}
-        badgeTone={hasNeg ? 'yellow' : 'green'}
+      <EventCardModal
+        emoji={resolvedOutcome.emoji ?? (hasNeg ? '⚠️' : '✅')}
+        category="LIFE · OUTCOME"
         title={resolvedOutcome.title ?? 'Result'}
-        onClose={onDismissResolved ? handleDismiss : undefined}
-        closeLabel="Close outcome"
-        zIndexClass="z-[72]"
+        story={resolvedOutcome.text}
+        theme={hasNeg ? 'emergency' : 'family'}
+        choices={[{ id: '__ok__', label: 'Continue', disabled: closing }]}
+        onChoose={handleDismiss}
       >
-        <GameCard accent={hasNeg ? 'amber' : 'green'} className="space-y-3 shrink-0">
-          <p className="text-[14px] text-[#E5E7EB] leading-[1.55] whitespace-normal break-words">
-            {resolvedOutcome.text}
-          </p>
-        </GameCard>
-
         {effects.length > 0 && (
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap justify-center gap-2">
             {effects.map((eff, idx) => (
-              <GamePill key={`${eff.label}_${idx}`} tone={eff.positive ? 'green' : 'red'}>
+              <span
+                key={`${eff.label}_${idx}`}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+                  eff.positive
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                }`}
+              >
                 {eff.label}
-              </GamePill>
+              </span>
             ))}
           </div>
         )}
-
-        <button
-          type="button"
-          disabled={closing}
-          onClick={handleDismiss}
-          className="relative w-full shrink-0 min-h-[48px] rounded-[14px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-white text-[15px] font-bold transition-colors mt-1"
-        >
-          OK
-        </button>
-      </GameModalShell>
+      </EventCardModal>
     );
   }
 
@@ -151,121 +134,58 @@ export const SituationChoiceModal: React.FC<SituationChoiceModalProps> = ({
 
   const { emoji, title, storyText } = getSituationPresentation(entry);
   const friend = pending.friendCandidate;
-  const rawCat = pending.eventKey ?? '';
-  const categoryLabel = friend
-    ? 'Friend'
-    : /prison|cell|warder|inmate|parole|psl_/i.test(rawCat + ' ' + title)
-    ? 'Prison'
-    : /school|study|grade|exam|teacher/i.test(rawCat + ' ' + title)
-    ? 'School'
-    : /parent|mom|dad|family|sibling/i.test(rawCat + ' ' + title)
-    ? 'Family'
-    : /race|car|drive|license/i.test(rawCat + ' ' + title)
-    ? 'Driving'
-    : /job|work|boss|career|salary|client|vip/i.test(rawCat + ' ' + title)
-    ? 'Career'
-    : 'Life Event';
-
-  const catStyle = getCategoryAccent(categoryLabel);
-
-  const handleSurpriseMe = () => {
-    if (!pending.choices.length) return;
-    const randomChoice = pending.choices[Math.floor(Math.random() * pending.choices.length)];
-    onSelectChoice(entry.id, randomChoice.id);
-  };
+  const catMeta = resolveCategoryAndTheme(`${pending.eventKey ?? ''} ${title} ${storyText}`, Boolean(friend));
 
   return (
-    <GameModalShell
-      ariaLabel={title}
-      badgeText={`${emoji || catStyle.emoji} ${categoryLabel.toUpperCase()}`}
-      badgeTone={catStyle.tone}
+    <EventCardModal
+      emoji={emoji || catMeta.fallbackEmoji}
+      category={catMeta.category}
       title={title}
-      onClose={onDismissPending ? () => onDismissPending(entry.id) : undefined}
-      closeLabel="Close Event"
-      zIndexClass="z-[72]"
+      story={storyText}
+      theme={catMeta.theme}
+      choices={pending.choices.slice(0, 4).map((c) => {
+        const riskBits: string[] = [];
+        if (c.deathRisk) riskBits.push(`${c.deathRisk}% Death risk`);
+        if (c.jailRisk) riskBits.push(`${c.jailRisk}% Jail risk`);
+        return {
+          id: c.id,
+          label: c.label,
+          subtitle: riskBits.length > 0 ? riskBits.join(' · ') : undefined,
+          disabled: closing,
+        };
+      })}
+      onChoose={(cid) => onSelectChoice(entry.id, cid)}
     >
-      {/* Unified Dark Story Card */}
-      <GameCard accent={catStyle.accent} className="space-y-3 shrink-0">
-        <p className="text-[14px] text-[#C7CDD6] leading-[1.55] whitespace-normal break-words">
-          {storyText}
-        </p>
-
-        {friend && (
-          <div className="pt-2 border-t border-[#2A2E38] space-y-1.5 text-[12px]">
-            <div className="flex items-center justify-between font-bold text-white">
-              <span>{friend.name}</span>
-              <span className="text-[#9AA3B2] font-medium text-[11px]">
-                {friend.gender} · {friend.age}y
+      {friend && (
+        <div className="rounded-[12px] bg-black/30 border border-white/10 p-3 space-y-1.5 text-[12px]">
+          <div className="flex items-center justify-between font-bold text-white">
+            <span>{friend.name}</span>
+            <span className="text-[#9AA3B2] font-medium text-[11px]">
+              {friend.gender} · {friend.age}y
+            </span>
+          </div>
+          {[
+            { label: 'Looks', val: friend.looks },
+            { label: 'Smarts', val: friend.smarts },
+            { label: 'Craziness', val: friend.craziness },
+          ].map((bar) => (
+            <div key={bar.label} className="flex items-center gap-2 text-[11.5px]">
+              <span className="w-16 text-[#C7CDD6] font-semibold shrink-0">{bar.label}</span>
+              <div className="flex-1 h-[8px] rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    bar.val >= 60 ? 'bg-emerald-400' : bar.val >= 30 ? 'bg-amber-400' : 'bg-rose-400'
+                  }`}
+                  style={{ width: `${bar.val}%` }}
+                />
+              </div>
+              <span className="w-9 text-right font-bold text-white tabular-nums shrink-0">
+                {bar.val}%
               </span>
             </div>
-            {[
-              { label: 'Looks', val: friend.looks },
-              { label: 'Smarts', val: friend.smarts },
-              { label: 'Craziness', val: friend.craziness },
-            ].map((bar) => (
-              <div key={bar.label} className="flex items-center gap-2 text-[11.5px]">
-                <span className="w-16 text-[#C7CDD6] font-semibold shrink-0">{bar.label}</span>
-                <div className="flex-1 h-[10px] rounded-full bg-[#0F1115] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      bar.val >= 60 ? 'bg-[#22C55E]' : bar.val >= 30 ? 'bg-[#F59E0B]' : 'bg-[#EF4444]'
-                    }`}
-                    style={{ width: `${bar.val}%` }}
-                  />
-                </div>
-                <span className="w-9 text-right font-bold text-white tabular-nums shrink-0">
-                  {bar.val}%
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </GameCard>
-
-      {/* Section Title */}
-      <div className="mt-1 text-[16px] font-bold text-white leading-[1.35] shrink-0">
-        Choose Your Response
-      </div>
-
-      {/* Unified Dark Choice Rows */}
-      <div className="flex flex-col gap-3 shrink-0">
-        {pending.choices.map((c) => {
-          const hasHighRisk = Boolean(c.deathRisk && c.deathRisk >= 15);
-          const hasAnyRisk = Boolean(c.deathRisk || c.jailRisk);
-          const riskPill = c.deathRisk
-            ? `${c.deathRisk}% Death`
-            : c.jailRisk
-            ? `${c.jailRisk}% Jail`
-            : 'Choose';
-          const riskTone: GamePillTone = hasHighRisk
-            ? 'red'
-            : hasAnyRisk
-            ? 'orange'
-            : 'neutral';
-
-          return (
-            <GameChoiceRow
-              key={c.id}
-              icon={getChoiceIcon(c.label, hasHighRisk)}
-              title={c.label}
-              subtitle={hasAnyRisk ? 'Proceed carefully — carries real risk.' : undefined}
-              pillText={riskPill}
-              pillTone={riskTone}
-              disabled={closing}
-              onClick={() => onSelectChoice(entry.id, c.id)}
-            />
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        onClick={handleSurpriseMe}
-        className="relative w-full shrink-0 mt-1 py-3 rounded-[14px] bg-[#14171E] hover:bg-[#1F232E] border border-[#2A2E38] inline-flex items-center justify-center gap-2 text-[13px] font-semibold text-[#9AA3B2] hover:text-white transition-colors"
-      >
-        <Dices className="w-4 h-4" />
-        <span>Surprise me</span>
-      </button>
-    </GameModalShell>
+          ))}
+        </div>
+      )}
+    </EventCardModal>
   );
 };

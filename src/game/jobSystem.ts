@@ -288,70 +288,121 @@ function buildSpecialTrialSteps(job: ExpandedJobDef): TrialStageStep[] {
     ];
   }
 
+  const shuffleOpts = <T,>(arr: T[]): T[] => {
+    const out = [...arr];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+
   if (isMusic) {
     return [
       {
         id: 'mu_1',
         title: 'Mic Check — Beat Drop',
         prompt: 'Studio engineer drops a heavy 112bpm Amapiano log-drum beat! Your turn on mic.',
-        options: [
-          { id: 'flow', label: 'Ride the pocket with catchy hook 🎤', scoreDelta: 1, reaction: 'Producer hit rewind smiling: "HEAT!!"' },
-          { id: 'freestyle', label: 'Spit rapid multilingual bars 🔥', scoreDelta: 1, reaction: 'Whole booth went crazy bobbing heads!' },
+        options: shuffleOpts([
+          { id: 'flow', label: 'Ride the pocket with a catchy hook 🎤', scoreDelta: 1, reaction: 'Producer hit rewind smiling: "HEAT!!"' },
+          { id: 'freestyle', label: 'Spit tight multilingual bars on the snare 🔥', scoreDelta: 1, reaction: 'Whole booth went crazy bobbing heads!' },
           { id: 'offbeat', label: 'Rush off-beat screaming ad-libs 😬', scoreDelta: 0, reaction: 'Engineer paused beat awkwardly.' },
-        ],
+        ]),
       },
       {
         id: 'mu_2',
         title: 'Rap / Vocal Clash',
         prompt: 'Rival booth artist steps up challenging your stage energy live!',
-        options: [
-          { id: 'crowd', label: 'Get room clapping & nail high note 🎶', scoreDelta: 1, reaction: 'Electric presence! Label A&R smiled!' },
-          { id: 'clap', label: 'Drop clever punchline shutting them down 😎', scoreDelta: 1, reaction: 'Destroyed the clash cleanly!' },
+        options: shuffleOpts([
+          { id: 'crowd', label: 'Get room clapping & nail the harmony 🎶', scoreDelta: 1, reaction: 'Electric presence! Label A&R smiled!' },
+          { id: 'clap', label: 'Drop a sharp punchline shutting them down 😎', scoreDelta: 1, reaction: 'Destroyed the clash cleanly!' },
           { id: 'choke', label: 'Forget chorus halfway through 😶', scoreDelta: 0, reaction: 'Silence in the studio — rough recovery.' },
-        ],
+        ]),
       },
       {
         id: 'mu_3',
         title: 'Final Hook Recording',
         prompt: 'A&R exec says: "Give me one viral chorus SA dances to tonight!"',
-        options: [
+        options: shuffleOpts([
           { id: 'banger', label: 'Deliver pure soulful Mzansi groove ✨', scoreDelta: 1, reaction: 'Instant TikTok anthem locked in!' },
+          { id: 'safe', label: 'Keep it understated with quiet humming', scoreDelta: 0, reaction: 'Exec wanted more spark on the drop.' },
           { id: 'auto', label: 'Mumble lazily barely awake 😴', scoreDelta: 0, reaction: 'Exec sighed checking his watch.' },
-        ],
+        ]),
       },
     ];
   }
 
-  // Entertainment (Actor / Model / Presenter)
-  return [
+  // Entertainment (Actor / Model / Presenter) — rotating 3-choice shuffled scenes
+  const actingStep1Pool: TrialStageStep[] = [
     {
-      id: 'en_1',
-      title: 'Audition Line 1 — Opening Entrance',
-      prompt: 'Bright spotlights hit your face: "Give us pure heartbreak & presence in 10 seconds!"',
-      options: [
-        { id: 'deep', label: 'Hold eye contact & deliver trembling truth 🎭', scoreDelta: 1, reaction: 'Casting director whispered: "Chills!"' },
-        { id: 'pose', label: 'Command camera with effortless charisma ✨', scoreDelta: 1, reaction: 'Photographers snapped nonstop!' },
-        { id: 'flat', label: 'Read stiffly straight off paper 📄', scoreDelta: 0, reaction: 'Director muttered "Too wooden..."' },
-      ],
+      id: 'en_1a',
+      title: 'Audition Scene 1 — Remember the Line',
+      prompt: 'Script cue: "My father built this house with bare hands — you won’t sell it!" Deliver it off-book.',
+      options: shuffleOpts([
+        { id: 'exact', label: 'Hold steady eyes & deliver exact emotional line 🎭', scoreDelta: 1, reaction: 'Casting director whispered: "Chills!"' },
+        { id: 'improv', label: 'Forget half & swap words aggressively', scoreDelta: 0, reaction: 'Writer frowned: "Not my script."' },
+        { id: 'flat', label: 'Read stiffly straight off paper 📄', scoreDelta: 0, reaction: 'Director muttered: "Too wooden..."' },
+      ]),
     },
     {
-      id: 'en_2',
-      title: 'Audition Line 2 — Improv Twist',
-      prompt: 'Co-reader suddenly improvises a slap prop shouting "You betrayed the family!"',
-      options: [
-        { id: 'react', label: 'Snap right back in tears without breaking! 😭', scoreDelta: 1, reaction: 'Whole panel clapped spontaneously!' },
-        { id: 'freeze', label: 'Blink looking at director confused 😕', scoreDelta: 0, reaction: 'Lost the scene rhythm.' },
-      ],
+      id: 'en_1b',
+      title: 'Audition Scene 1 — Emotional Entrance',
+      prompt: 'Lights dim on set: "Walk in right after hearing the hospital call — zero words yet."',
+      options: shuffleOpts([
+        { id: 'subtle', label: 'Slow exhale, trembling hands, quiet disbelief 💔', scoreDelta: 1, reaction: 'Room went dead silent — pure screen truth!' },
+        { id: 'pose', label: 'Strike a smiling runway pose to camera', scoreDelta: 0, reaction: 'Director blinked: "Wrong show, friend."' },
+        { id: 'overact', label: 'Drop dramatically screaming at the ceiling', scoreDelta: 0, reaction: 'Casting panel held back chuckles.' },
+      ]),
+    },
+  ];
+  const actingStep2Pool: TrialStageStep[] = [
+    {
+      id: 'en_2a',
+      title: 'Audition Scene 2 — Improv Twist',
+      prompt: 'Co-reader suddenly slams the table shouting "You betrayed the family!"',
+      options: shuffleOpts([
+        { id: 'react', label: 'Hold composure, voice cracking with truth 😭', scoreDelta: 1, reaction: 'Whole panel clapped spontaneously!' },
+        { id: 'freeze', label: 'Blink looking at director confused 😕', scoreDelta: 0, reaction: 'Lost the scene rhythm completely.' },
+        { id: 'laugh', label: 'Start giggling breaking character', scoreDelta: 0, reaction: 'Director checked the next audition sheet.' },
+      ]),
     },
     {
-      id: 'en_3',
-      title: 'Audition Line 3 — Close-Up Finale',
-      prompt: 'Camera zooms onto your face for the final dramatic silence.',
-      options: [
-        { id: 'nail', label: 'Subtle smirk & single tear drop 🌟', scoreDelta: 1, reaction: 'SAFTA-level screen presence!' },
+      id: 'en_2b',
+      title: 'Audition Scene 2 — Load Shedding Pivot',
+      prompt: 'Set lights cut out mid-take leaving only one candlelit phone torch!',
+      options: shuffleOpts([
+        { id: 'use_it', label: 'Whisper your monologue straight into the candle glow 🕯️', scoreDelta: 1, reaction: 'Producer yelled: "SAVE THAT FOOTAGE!"' },
+        { id: 'stop', label: 'Drop character complaining about Eskom', scoreDelta: 0, reaction: 'Killed the best moment in the room.' },
+        { id: 'walk', label: 'Wander off looking for your charger', scoreDelta: 0, reaction: 'Casting marked you unprepared.' },
+      ]),
+    },
+  ];
+  const actingStep3Pool: TrialStageStep[] = [
+    {
+      id: 'en_3a',
+      title: 'Audition Scene 3 — Close-Up Finale',
+      prompt: 'Camera zooms tight onto your face for the final dramatic silence.',
+      options: shuffleOpts([
+        { id: 'nail', label: 'Subtle smirk & single held breath 🌟', scoreDelta: 1, reaction: 'SAFTA-level screen presence!' },
         { id: 'wink', label: 'Wink jokingly breaking character 😉', scoreDelta: 0, reaction: 'Director pinched the bridge of her nose.' },
-      ],
+        { id: 'lookaway', label: 'Glance nervously straight at the boom mic', scoreDelta: 0, reaction: 'Broke the camera illusion.' },
+      ]),
     },
+    {
+      id: 'en_3b',
+      title: 'Audition Scene 3 — Director Tone Shift',
+      prompt: 'Director says: "Same final line — this time make it sound dangerous, not sad."',
+      options: shuffleOpts([
+        { id: 'pivot', label: 'Drop pitch coldly with a slow quiet stare ❄️', scoreDelta: 1, reaction: '"OH! That switch gave us goosebumps!"' },
+        { id: 'repeat', label: 'Repeat the exact same crying tone again', scoreDelta: 0, reaction: 'Director sighed: "Need more range."' },
+        { id: 'shout', label: 'Shout blindly louder hoping it works', scoreDelta: 0, reaction: 'Too loud for close-up camera.' },
+      ]),
+    },
+  ];
+  return [
+    actingStep1Pool[Math.floor(Math.random() * actingStep1Pool.length)],
+    actingStep2Pool[Math.floor(Math.random() * actingStep2Pool.length)],
+    actingStep3Pool[Math.floor(Math.random() * actingStep3Pool.length)],
   ];
 }
 

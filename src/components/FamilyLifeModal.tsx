@@ -375,7 +375,7 @@ export const FamilyLifeModal: React.FC<FamilyLifeModalProps> = ({
         {tab === 'children' && (
           fl.children.length === 0 ? (
             <div className="rounded-2xl bg-[#161A24] border border-white/10 p-4 text-xs text-white/70">
-              No children yet. When you have children, every child becomes a persistent developing NPC here with age-appropriate parenting, development metrics, medical care, custody, and maintenance.
+              No children yet. When you have children, every child grows up here with age-appropriate parenting, development metrics, medical care, custody, and maintenance.
             </div>
           ) : (
             <div className="space-y-4">
@@ -618,7 +618,7 @@ export const FamilyLifeModal: React.FC<FamilyLifeModalProps> = ({
             </div>
 
             <div className="rounded-2xl bg-[#161A24] border border-white/10 p-4 space-y-2 text-xs">
-              <div className="font-black text-cyan-300">🧠 NPC Relationship Memories ({fl.memories.length})</div>
+              <div className="font-black text-cyan-300">🧠 Relationship Memories ({fl.memories.length})</div>
               {fl.memories.length === 0 ? (
                 <div className="text-white/55">No major memories recorded yet.</div>
               ) : (

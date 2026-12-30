@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
+import { EventCardModal } from './shared/EventCardModal';
 import { formatRand, type SimState } from '../game/mylife';
 import {
   advanceHrCase,
@@ -846,56 +847,39 @@ export const WorkplaceHubModal: React.FC<WorkplaceHubModalProps> = ({
         </div>
       )}
 
-      {/* Unified Dark Result Popup */}
+      {/* Unified Locked EventCardModal Popup */}
       {popup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[10020] bg-black/80 flex items-center justify-center p-4"
+        <EventCardModal
+          emoji="💼"
+          category="WORK · WORKPLACE"
+          title={popup.title}
+          story={popup.incidentMsg ? `${popup.msg} ${popup.incidentMsg}` : popup.msg}
+          theme="work"
+          choices={[{ id: '__ok__', label: 'OK' }]}
+          onChoose={() => {
+            const shouldReturn = Boolean(popup.returnToLogOnOk);
+            setPopup(null);
+            if (shouldReturn && onReturnToLog) onReturnToLog();
+          }}
         >
-          <div className="w-full max-w-[380px] rounded-[20px] bg-[#0F1115] border border-[#2A2E38] text-white overflow-hidden shadow-2xl p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#1A1D24] border border-[#2A2E38] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-sky-300">
-                🏢 Workplace
-              </span>
+          {popup.chips && popup.chips.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {popup.chips.map((ch, idx) => (
+                <span
+                  key={`${ch.name}_${idx}`}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold border ${
+                    ch.delta >= 0
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
+                      : 'bg-rose-500/15 text-rose-300 border-rose-400/40'
+                  }`}
+                >
+                  {ch.name} {ch.delta >= 0 ? `+${ch.delta}` : ch.delta} {ch.emoji}
+                  {ch.tag ? ` ${ch.tag}` : ''}
+                </span>
+              ))}
             </div>
-            <h3 className="text-[20px] font-bold text-white leading-snug">{popup.title}</h3>
-            <div className="rounded-[14px] bg-[#1A1D24] border border-[#2A2E38] p-3.5 space-y-2 text-[13.5px] text-[#C7CDD6] leading-relaxed">
-              <p>{popup.msg}</p>
-              {popup.incidentMsg && (
-                <p className="pt-2 border-t border-[#2A2E38] text-white/90">{popup.incidentMsg}</p>
-              )}
-            </div>
-            {popup.chips && popup.chips.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {popup.chips.map((ch, idx) => (
-                  <span
-                    key={`${ch.name}_${idx}`}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border ${
-                      ch.delta >= 0
-                        ? 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/40'
-                        : 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40'
-                    }`}
-                  >
-                    {ch.name} {ch.delta >= 0 ? `+${ch.delta}` : ch.delta} {ch.emoji}
-                    {ch.tag ? ` ${ch.tag}` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                const shouldReturn = Boolean(popup.returnToLogOnOk);
-                setPopup(null);
-                if (shouldReturn && onReturnToLog) onReturnToLog();
-              }}
-              className="w-full py-3 rounded-[14px] bg-[#1F232E] hover:bg-[#2A3040] border border-[#2A2E38] text-[15px] font-bold text-white transition-colors"
-            >
-              OK
-            </button>
-          </div>
-        </div>
+          )}
+        </EventCardModal>
       )}
     </div>
   );

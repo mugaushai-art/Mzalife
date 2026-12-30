@@ -42,6 +42,7 @@ interface PeopleModalProps {
   onMeetNewPerson: (kind?: 'Friend' | 'Date') => void;
   onOpenSocietyActions?: (personId: string, category: SocietyCategoryId) => void;
   onOpenFamilyLife?: () => void;
+  onCommunityAction?: (personId: string, action: 'greet' | 'chat' | 'help') => void;
   onClose: () => void;
   mode?: 'modal' | 'panel';
 }
@@ -154,6 +155,7 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
   onMeetNewPerson,
   onOpenSocietyActions,
   onOpenFamilyLife,
+  onCommunityAction,
   onClose,
   mode = 'modal',
 }) => {
@@ -1013,6 +1015,84 @@ export const PeopleModal: React.FC<PeopleModalProps> = ({
                         </button>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* COMMUNITY SECTION — only people actually met through events */}
+            {filter === 'All' && (
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between px-0.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <span>🏘️ Community ({(sim.communityPeople ?? []).length})</span>
+                  </h4>
+                </div>
+                {(!sim.communityPeople || sim.communityPeople.length === 0) ? (
+                  <div className="rounded-[16px] bg-white/[0.04] border border-dashed border-white/15 p-3.5 text-center text-[11px] text-white/55">
+                    No community yet. Grow Age and meet people.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {sim.communityPeople.map((person) => (
+                      <div
+                        key={person.id}
+                        className="rounded-[16px] bg-white/[0.04] border border-white/10 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span className="text-2xl leading-none shrink-0">{person.emoji}</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-extrabold text-white truncate">
+                                  {person.name}
+                                </span>
+                                <span className="rounded-full bg-cyan-500/20 border border-cyan-400/40 px-1.5 py-0.5 text-[9.5px] font-bold text-cyan-200">
+                                  {person.role}
+                                </span>
+                              </div>
+                              <div className="text-[10.5px] text-white/60 truncate mt-0.5">
+                                {person.lastInteraction}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums shrink-0">
+                            {person.relationship}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400"
+                            style={{ width: `${Math.max(0, Math.min(100, person.relationship))}%` }}
+                          />
+                        </div>
+                        {onCommunityAction && (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onCommunityAction(person.id, 'greet')}
+                              className="flex-1 rounded-lg bg-white/10 hover:bg-white/20 py-1.5 text-[10.5px] font-bold text-white"
+                            >
+                              👋 Greet
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onCommunityAction(person.id, 'chat')}
+                              className="flex-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/35 py-1.5 text-[10.5px] font-bold text-cyan-100"
+                            >
+                              💬 Chat
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onCommunityAction(person.id, 'help')}
+                              className="flex-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 py-1.5 text-[10.5px] font-bold text-emerald-100"
+                            >
+                              🤝 Help R20
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

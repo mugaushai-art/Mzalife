@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import {
   QUALIFIED_JOBS_CATALOG,
   hasRequiredQualificationForJob,
@@ -10,10 +11,12 @@ import {
 import {
   QUALIFICATIONS_100,
   checkQualificationEligibility,
+  type QualificationDef,
   type QualificationTier,
 } from '../game/qualificationsCatalog';
 import { resolveCompletedQualificationIds } from '../game/academicBursaryAndSrc';
 import type { SimState } from '../game/mylife';
+import { EventCardModal } from './shared/EventCardModal';
 
 const formatRandShort = (amount: number): string =>
   `R${Math.round(amount).toLocaleString('en-ZA')}`;
@@ -30,62 +33,39 @@ export const ApplicationsOpenPopup: React.FC<ApplicationsOpenPopupProps> = ({
   onLater,
 }) => {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Applications Now Open!"
-      className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/75"
-    >
-      <div className="w-full max-w-[360px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden text-center pb-5">
-        <div className="bitlife-banner h-[40px] flex items-center justify-end px-4 mt-3">
-          <span className="text-white font-black italic text-[17px] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
-            School
-          </span>
-        </div>
-
-        <div className="px-5 pt-4 space-y-3">
-          <div className="flex items-center justify-center gap-2">
-            <span className="text-[28px] leading-none" aria-hidden="true">
-              🎓
-            </span>
-            <h2 className="text-[22px] font-black text-[#4A0A0E] leading-tight">
-              Applications Now Open!
-            </h2>
-          </div>
-
-          <p className="text-[15.5px] font-medium text-[#4A0A0E] leading-snug">
-            Applications are now open at universities / colleges / TVETs. Apply now for next year
-            while you&apos;re still in Grade 12.
-          </p>
-
-          <div className="pt-2 space-y-2.5">
-            <button
-              type="button"
-              onClick={onViewCourses}
-              className="bitlife-choice-btn w-full py-3 px-4 text-[16px] font-bold text-white"
-            >
-              View Courses
-            </button>
-            {onViewBursaries && (
-              <button
-                type="button"
-                onClick={onViewBursaries}
-                className="bitlife-choice-btn w-full py-3 px-4 text-[16px] font-bold text-white"
-              >
-                Apply for Bursaries (6)
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onLater}
-              className="bitlife-choice-btn w-full py-3 px-4 text-[16px] font-bold text-white opacity-90"
-            >
-              Later
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <EventCardModal
+      emoji="🎓"
+      category="SCHOOL · GRADE 12"
+      theme="work"
+      title="Applications Now Open!"
+      story="Applications are open at universities, colleges, and TVETs. Apply now for next year while you are still in Grade 12."
+      choices={[
+        {
+          id: 'courses',
+          label: 'View Qualifications',
+          subtitle: 'Browse 100 SA degrees, diplomas & certificates',
+        },
+        ...(onViewBursaries
+          ? [
+              {
+                id: 'bursaries',
+                label: 'Apply for Bursaries (6)',
+                subtitle: 'Check schemes including KTB funding',
+              },
+            ]
+          : []),
+        {
+          id: 'later',
+          label: 'Later',
+          subtitle: 'Keep browsing from Education tab',
+        },
+      ]}
+      onChoose={(id) => {
+        if (id === 'courses') onViewCourses();
+        else if (id === 'bursaries' && onViewBursaries) onViewBursaries();
+        else onLater();
+      }}
+    />
   );
 };
 
@@ -110,81 +90,56 @@ export const Grade12AcceptancePopup: React.FC<Grade12AcceptancePopupProps> = ({
   const displayUni = chosen?.university ?? defaultUni;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Acceptance Offer"
-      className="fixed inset-0 z-[76] flex items-center justify-center p-4 bg-black/75"
+    <EventCardModal
+      emoji="🎉"
+      category="SCHOOL · MATRIC RESULTS"
+      theme="family"
+      title="You Were Accepted!"
+      story={`Congratulations! You were accepted for ${displayCourse} at ${displayUni}. Will you accept?`}
+      choices={[
+        {
+          id: 'accept',
+          label: 'Accept & Enrol',
+          subtitle: `Start at ${displayUni}`,
+        },
+        {
+          id: 'decline',
+          label: 'Decline Offer',
+          subtitle: 'Browse other qualifications',
+        },
+      ]}
+      onChoose={(id) => {
+        if (id === 'accept') onAccept(displayCourse, displayUni);
+        else onDecline();
+      }}
     >
-      <div className="w-full max-w-[360px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] shadow-[0_20px_50px_rgba(0,0,0,0.75)] overflow-hidden text-center pb-5">
-        <div className="bitlife-banner h-[40px] flex items-center justify-end px-4 mt-3">
-          <span className="text-white font-black italic text-[17px] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
-            Matric Results
-          </span>
-        </div>
-
-        <div className="px-5 pt-4 space-y-3">
-          <div className="flex items-center justify-center gap-2">
-            <span className="text-[28px] leading-none" aria-hidden="true">
-              🎉
-            </span>
-            <h2 className="text-[22px] font-black text-[#4A0A0E] leading-tight">
-              You Were Accepted!
-            </h2>
+      {apps.length > 1 && (
+        <div className="space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 text-center">
+            Choose your offer ({apps.length} accepted)
           </div>
-
-          <p className="text-[15.5px] font-medium text-[#4A0A0E] leading-snug">
-            Congratulations! You were accepted for{' '}
-            <strong className="font-black">{displayCourse}</strong> at{' '}
-            <strong className="font-black">{displayUni}</strong>. Will you accept?
-          </p>
-
-          {apps.length > 1 && (
-            <div className="space-y-1.5 pt-1 text-left">
-              <div className="text-[11px] font-bold text-[#4A0A0E]/80 uppercase tracking-wide text-center">
-                Choose your offer ({apps.length} accepted):
-              </div>
-              <div className="space-y-1">
-                {apps.map((app, idx) => (
-                  <button
-                    key={`${app.courseName}_${app.university}`}
-                    type="button"
-                    onClick={() => setSelectedIdx(idx)}
-                    className={`w-full text-left px-3 py-2 rounded-lg border text-[12.5px] font-bold transition-colors ${
-                      idx === selectedIdx
-                        ? 'bg-[#0F77CE]/15 border-[#0F77CE] text-[#0F4C81]'
-                        : 'bg-white border-[#D1D5DB] text-[#374151]'
-                    }`}
-                  >
-                    <div>{app.courseName}</div>
-                    <div className="text-[11px] font-medium opacity-75">
-                      {app.university} · {app.durationLabel} · {formatRandShort(app.costPerYear)}/yr
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="pt-2 space-y-2.5">
-            <button
-              type="button"
-              onClick={() => onAccept(displayCourse, displayUni)}
-              className="bitlife-choice-btn w-full py-3 px-4 text-[16px] font-bold text-white"
-            >
-              Accept &amp; Enrol
-            </button>
-            <button
-              type="button"
-              onClick={onDecline}
-              className="bitlife-choice-btn w-full py-3 px-4 text-[16px] font-bold text-white opacity-90"
-            >
-              Decline
-            </button>
+          <div className="space-y-1.5">
+            {apps.map((app, idx) => (
+              <button
+                key={`${app.courseName}_${app.university}`}
+                type="button"
+                onClick={() => setSelectedIdx(idx)}
+                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors ${
+                  idx === selectedIdx
+                    ? 'bg-cyan-500/15 border-cyan-400/60 text-white'
+                    : 'bg-[#1A1D24] border-[#2A2E38] text-[#C7CDD6]'
+                }`}
+              >
+                <div className="text-[13px] font-bold">{app.courseName}</div>
+                <div className="text-[11.5px] text-[#9AA3B2]">
+                  {app.university} · {app.durationLabel} · {formatRandShort(app.costPerYear)}/yr
+                </div>
+              </button>
+            ))}
           </div>
         </div>
-      </div>
-    </div>
+      )}
+    </EventCardModal>
   );
 };
 
@@ -202,13 +157,34 @@ interface UnifiedQualificationsModalProps {
   onClose: () => void;
 }
 
-const TIER_SECTIONS: { tier: QualificationTier; heading: string; reqLabel?: string }[] = [
-  { tier: 'higher_certificate', heading: 'HC - Higher Certificate' },
-  { tier: 'diploma', heading: 'Dip - Diploma' },
-  { tier: 'bachelor', heading: 'Bach - Bachelor' },
-  { tier: 'honours', heading: 'Hons - Honours', reqLabel: 'Need Bachelor' },
-  { tier: 'masters', heading: 'MSc / MA - Masters', reqLabel: 'Need Honours' },
-  { tier: 'phd', heading: 'PhD - Doctorate', reqLabel: 'Need Masters' },
+type QualFilterChip =
+  | 'ALL'
+  | 'NQF5'
+  | 'NQF6'
+  | 'NQF7'
+  | 'NQF8'
+  | 'TVET'
+  | 'UNI'
+  | 'UNDER10K';
+
+const FILTER_CHIPS: { id: QualFilterChip; label: string }[] = [
+  { id: 'ALL', label: 'All' },
+  { id: 'NQF5', label: 'NQF 5' },
+  { id: 'NQF6', label: 'NQF 6' },
+  { id: 'NQF7', label: 'NQF 7' },
+  { id: 'NQF8', label: 'NQF 8' },
+  { id: 'TVET', label: 'TVET' },
+  { id: 'UNI', label: 'University' },
+  { id: 'UNDER10K', label: 'Under R10k' },
+];
+
+const TIER_SECTIONS: { tier: QualificationTier; heading: string; nqfLabel: string; reqLabel?: string }[] = [
+  { tier: 'higher_certificate', heading: 'HC - HIGHER CERTIFICATE', nqfLabel: 'NQF 5' },
+  { tier: 'diploma', heading: 'DIP - DIPLOMA', nqfLabel: 'NQF 6' },
+  { tier: 'bachelor', heading: 'DEGREE', nqfLabel: 'NQF 7' },
+  { tier: 'honours', heading: 'HONOURS', nqfLabel: 'NQF 8', reqLabel: 'Need Bachelor' },
+  { tier: 'masters', heading: 'MASTERS', nqfLabel: 'NQF 9', reqLabel: 'Need Honours' },
+  { tier: 'phd', heading: 'DOCTORATE', nqfLabel: 'NQF 10', reqLabel: 'Need Masters' },
 ];
 
 const formatDuration = (months: number): string => {
@@ -223,6 +199,14 @@ const getCostPerYear = (totalCost: number, durationMonths: number): number => {
   return Math.round(totalCost / yrs);
 };
 
+const isTvetInstitution = (qual: QualificationDef): boolean => {
+  if (qual.tier === 'higher_certificate' || qual.tier === 'diploma') {
+    if (/university/i.test(qual.institution)) return false;
+    return true;
+  }
+  return /tvet|college|campus|academy/i.test(qual.institution);
+};
+
 export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProps> = ({
   sim,
   onApply,
@@ -234,6 +218,8 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
 }) => {
   const [activeTab, setActiveTab] = useState<'QUALIFICATIONS' | 'JOBS'>('QUALIFICATIONS');
   const [search, setSearch] = useState('');
+  const [filterChip, setFilterChip] = useState<QualFilterChip>('ALL');
+  const [selectedQual, setSelectedQual] = useState<QualificationDef | null>(null);
 
   const inGrade12 = isPlayerInGrade12(sim);
   const finishedGrade12 = hasPlayerFinishedGrade12(sim);
@@ -246,10 +232,7 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
     [sim.completedQualifications, sim.universityDegree]
   );
 
-  const completedIds = useMemo(
-    () => new Set(resolvedCompletedIds),
-    [resolvedCompletedIds]
-  );
+  const completedIds = useMemo(() => new Set(resolvedCompletedIds), [resolvedCompletedIds]);
 
   const hasBachelor = useMemo(
     () =>
@@ -280,8 +263,7 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
   );
 
   const hasMasters = useMemo(
-    () =>
-      Array.from(completedIds).some((id) => id.startsWith('msc_') || id.startsWith('phd_')),
+    () => Array.from(completedIds).some((id) => id.startsWith('msc_') || id.startsWith('phd_')),
     [completedIds]
   );
 
@@ -301,27 +283,47 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
 
   const q = search.trim().toLowerCase();
 
+  const matchesFilterChip = (item: QualificationDef): boolean => {
+    switch (filterChip) {
+      case 'NQF5':
+        return item.nqfLevel === 5;
+      case 'NQF6':
+        return item.nqfLevel === 6;
+      case 'NQF7':
+        return item.nqfLevel === 7;
+      case 'NQF8':
+        return item.nqfLevel === 8;
+      case 'TVET':
+        return isTvetInstitution(item);
+      case 'UNI':
+        return !isTvetInstitution(item);
+      case 'UNDER10K':
+        return getCostPerYear(item.cost, item.durationMonths) < 10000;
+      default:
+        return true;
+    }
+  };
+
   const groupedQuals = useMemo(() => {
     return TIER_SECTIONS.map((sec) => {
       const items = QUALIFICATIONS_100.filter((item) => {
         if (item.tier !== sec.tier) return false;
+        if (!matchesFilterChip(item)) return false;
         if (!q) return true;
         return (
           item.name.toLowerCase().includes(q) ||
           item.institution.toLowerCase().includes(q) ||
           item.careerBenefit.toLowerCase().includes(q) ||
-          sec.heading.toLowerCase().includes(q)
+          sec.heading.toLowerCase().includes(q) ||
+          sec.nqfLabel.toLowerCase().includes(q)
         );
       });
       return { ...sec, items };
     }).filter((sec) => {
-      // If searching, only show groups that have matches
-      if (q) return sec.items.length > 0;
-      // Show Hons/MSc/PhD only if unlocked OR clearly show prerequisite lock when browsing?
-      // Show Hons only if player has Bachelor, Masters only if Honours, PhD only if Masters
+      if (q || filterChip !== 'ALL') return sec.items.length > 0;
       return hasTierPrereq(sec.tier);
     });
-  }, [q, hasBachelor, hasHonours, hasMasters]);
+  }, [q, filterChip, hasBachelor, hasHonours, hasMasters]);
 
   const filteredJobs = useMemo(() => {
     if (!q) return QUALIFIED_JOBS_CATALOG;
@@ -332,82 +334,189 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
     );
   }, [q]);
 
+  const getQualActionMeta = (qual: QualificationDef, sectionReq?: string) => {
+    const applied = isCourseApplied(qual.name, qual.institution);
+    const isEarned = completedIds.has(qual.id);
+    const studyingNow =
+      sim.collegeState?.programName?.toLowerCase() === qual.name.toLowerCase();
+    const tierOk = hasTierPrereq(qual.tier);
+    const isPostgrad =
+      qual.tier === 'honours' || qual.tier === 'masters' || qual.tier === 'phd';
+    const elig = checkQualificationEligibility(qual, {
+      age: sim.age,
+      smarts: sim.stats.smarts,
+      matricTier: sim.matricTier,
+      completedIds: resolvedCompletedIds,
+      hasActiveCourse: false,
+      inPrison: Boolean(sim.prison?.inPrison),
+    });
+    const yearlyCost = getCostPerYear(qual.cost, qual.durationMonths);
+    const collegeType: 'university' | 'college' =
+      qual.tier === 'higher_certificate' || qual.tier === 'diploma'
+        ? 'college'
+        : 'university';
+
+    let btnLabel = 'Apply';
+    let disabled = false;
+    let actionReady = true;
+    let lockHint: string | null = null;
+
+    if (isEarned) {
+      btnLabel = 'Earned ✓';
+      disabled = true;
+      actionReady = false;
+    } else if (!tierOk) {
+      btnLabel = sectionReq ?? 'Locked';
+      disabled = true;
+      actionReady = false;
+      lockHint = elig.reason ?? sectionReq ?? null;
+    } else if (isPostgrad && !elig.eligible && elig.reason && elig.reason !== 'Completed') {
+      btnLabel = 'Mismatch';
+      disabled = true;
+      actionReady = false;
+      lockHint = elig.reason;
+    } else if (inGrade12) {
+      if (isPostgrad) {
+        btnLabel = 'Need Degree';
+        disabled = true;
+        actionReady = false;
+      } else if (applied) {
+        btnLabel = 'Applied ✓';
+        disabled = true;
+        actionReady = false;
+      } else if (maxReached) {
+        btnLabel = 'Limit 3/3';
+        disabled = true;
+        actionReady = false;
+      } else {
+        btnLabel = 'Apply';
+      }
+    } else if (finishedGrade12) {
+      if (studyingNow) {
+        btnLabel = 'Studying';
+        disabled = true;
+        actionReady = false;
+      } else if (sim.prison?.inPrison) {
+        btnLabel = 'In Prison';
+        disabled = true;
+        actionReady = false;
+      } else if (!elig.eligible && elig.reason && !elig.reason.startsWith('Requires Age')) {
+        btnLabel = /matric/i.test(elig.reason)
+          ? 'Need Matric'
+          : /smarts/i.test(elig.reason)
+          ? 'Low Smarts'
+          : 'Locked';
+        disabled = true;
+        actionReady = false;
+        lockHint = elig.reason;
+      } else if (sim.money < yearlyCost && !sim.awardedBursary) {
+        btnLabel = `Need ${formatRandShort(yearlyCost)}`;
+        disabled = false; // Allow tapping to view details/bursary note
+        actionReady = false;
+        lockHint = `Annual fee is ${formatRandShort(yearlyCost)} (you have ${formatRandShort(sim.money)}).`;
+      } else {
+        btnLabel = 'Enrol';
+      }
+    } else {
+      btnLabel = 'Need Matric';
+      disabled = true;
+      actionReady = false;
+      lockHint = 'Applications open in Grade 12.';
+    }
+
+    return { btnLabel, disabled, actionReady, lockHint, yearlyCost, collegeType, isEarned };
+  };
+
+  const triggerQualAction = (qual: QualificationDef, yearlyCost: number, collegeType: 'university' | 'college') => {
+    if (inGrade12) {
+      onApply(qual.name, qual.institution);
+    } else if (finishedGrade12) {
+      onEnrol(qual.name, qual.institution, {
+        durationYears: Math.max(1, qual.durationMonths / 12),
+        costPerYear: yearlyCost,
+        collegeType,
+      });
+    }
+  };
+
   return (
     <div
       id="uniPopupADD"
       role="dialog"
       aria-modal="true"
-      aria-label="University"
-      onClick={onClose}
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-3"
+      aria-label="Qualifications"
+      className="fixed inset-0 z-[9999] bg-white text-[#111827] flex flex-col overflow-hidden"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-[92%] max-w-[400px] max-h-[85vh] overflow-y-auto rounded-[15px] bg-[#0f2040] p-[15px] text-white shadow-2xl journal-scroll"
-      >
-        {/* HEADER */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <b className="text-[20px] font-bold text-white leading-tight">🎓 University</b>
-            {inGrade12 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#FACC15] text-black text-[10px] font-black shrink-0">
-                Applied ({appliedCount}/{MAX_GRADE12_APPLICATIONS})
-              </span>
-            )}
+      {/* FIXED TOP HEADER */}
+      <header className="shrink-0 bg-[#1E3A8A] text-white px-4 pt-3.5 pb-3 space-y-2.5 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[19px] font-black text-white leading-tight">
+                🎓 Qualifications
+              </h2>
+              {inGrade12 && (
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10.5px] font-bold shrink-0">
+                  {appliedCount}/{MAX_GRADE12_APPLICATIONS}
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-blue-100 mt-0.5 leading-snug">
+              {sim.universityDegree
+                ? `Graduated (${sim.universityDegree})`
+                : inGrade12
+                ? 'Grade 12: Apply for up to 3 courses now'
+                : finishedGrade12
+                ? '100 SA degrees, diplomas & certificates'
+                : 'Applications open in Grade 12'}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
-            className="bg-transparent border-0 text-white text-[22px] leading-none px-1 hover:opacity-80 shrink-0"
+            aria-label="Close Qualifications"
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 transition-colors"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* SUBTITLE */}
-        <p className="text-[#94a3b8] text-[13px] mt-1 mb-2.5 leading-snug">
-          {sim.universityDegree
-            ? `Graduated (${sim.universityDegree}) - Study another degree or view jobs`
-            : inGrade12
-            ? 'Grade 12: Apply for up to 3 courses now - start right after Matric'
-            : finishedGrade12
-            ? 'Study a degree (100 qualifications) or view jobs'
-            : 'Applications open in Grade 12 - Enrolment unlocks after Matric'}
-        </p>
-
-        {onOpenCampusMenu && (
-          <button
-            type="button"
-            onClick={onOpenCampusMenu}
-            className="w-full py-2 px-3 mb-2 rounded-[8px] bg-[#1e293b] border border-[#1e40ff]/60 hover:bg-[#1e40ff]/25 text-[#93c5fd] font-bold text-[12.5px] transition-colors"
-          >
-            🏫 University Menu (Activities, Class, Party, SRC...)
-          </button>
+        {(onOpenCampusMenu || onOpenBursaries) && (
+          <div className="flex gap-2">
+            {onOpenCampusMenu && (
+              <button
+                type="button"
+                onClick={onOpenCampusMenu}
+                className="flex-1 py-2 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[12px] font-bold"
+              >
+                🏫 Campus Menu
+              </button>
+            )}
+            {onOpenBursaries && (
+              <button
+                type="button"
+                onClick={onOpenBursaries}
+                className="flex-1 py-2 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[12px] font-extrabold"
+              >
+                {sim.awardedBursary ? `🎓 ${sim.awardedBursary.shortCode}` : '💸 Bursaries (6)'}
+              </button>
+            )}
+          </div>
         )}
+      </header>
 
-        {onOpenBursaries && (
-          <button
-            type="button"
-            onClick={onOpenBursaries}
-            className="w-full py-2 px-3 mb-2.5 rounded-[8px] bg-[#1e293b] border border-[#22c55e]/60 hover:bg-[#22c55e]/20 text-[#86efac] font-bold text-[12.5px] transition-colors"
-          >
-            {sim.awardedBursary
-              ? `🎓 Bursary Awarded: ${sim.awardedBursary.shortCode} (View Schemes)`
-              : '💸 Bursary Schemes (6 incl. KTB) — Apply in Matric'}
-          </button>
-        )}
-
+      {/* CLEAN LIGHT CONTROLS: TABS, SEARCH & CHIPS */}
+      <div className="shrink-0 bg-white border-b border-[#E2E8F0] px-4 py-2.5 space-y-2.5">
         {/* TABS */}
-        <div className="flex gap-[5px]">
+        <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl border border-[#E2E8F0]">
           <button
             id="uniTabQADD"
             type="button"
             onClick={() => setActiveTab('QUALIFICATIONS')}
-            className={`flex-1 p-[10px] rounded-[8px] font-bold text-[14px] transition-colors ${
+            className={`flex-1 py-1.5 rounded-lg text-[13px] font-extrabold transition-colors ${
               activeTab === 'QUALIFICATIONS'
-                ? 'bg-[#1e40ff] text-white'
-                : 'bg-[#1e293b] text-[#94a3b8]'
+                ? 'bg-[#0B5FA5] text-white shadow-xs'
+                : 'text-[#475569] hover:text-[#0A1931]'
             }`}
           >
             Qualifications
@@ -416,236 +525,299 @@ export const UnifiedQualificationsModal: React.FC<UnifiedQualificationsModalProp
             id="uniTabJADD"
             type="button"
             onClick={() => setActiveTab('JOBS')}
-            className={`flex-1 p-[10px] rounded-[8px] font-bold text-[14px] transition-colors ${
+            className={`flex-1 py-1.5 rounded-lg text-[13px] font-extrabold transition-colors ${
               activeTab === 'JOBS'
-                ? 'bg-[#1e40ff] text-white'
-                : 'bg-[#1e293b] text-[#94a3b8]'
+                ? 'bg-[#0B5FA5] text-white shadow-xs'
+                : 'text-[#475569] hover:text-[#0A1931]'
             }`}
           >
             Jobs
           </button>
         </div>
 
-        {/* SEARCH */}
-        <input
-          id="uniSearchADD"
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search degree... e.g. Law, Doctor, IT"
-          className="w-full p-[10px] rounded-[8px] bg-white text-[#0f172a] placeholder:text-[#64748b] text-[13.5px] my-[10px] focus:outline-none focus:ring-2 focus:ring-[#1e40ff]"
-        />
+        {/* SEARCH BAR */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            id="uniSearchADD"
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search degree... e.g. Law, Doctor, IT"
+            className="w-full h-[38px] pl-9 pr-9 rounded-lg bg-slate-50 border border-[#CBD5E1] text-[#111827] placeholder:text-[#64748B] text-[13.5px] focus:outline-none focus:border-[#0B5FA5] focus:bg-white"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center hover:bg-slate-300"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
 
-        {appliedCount > 0 && inGrade12 && activeTab === 'QUALIFICATIONS' && (
-          <div className="rounded-[8px] bg-[#1e293b] border border-[#1e40ff]/50 px-3 py-2 text-[11.5px] text-[#BAE6FD] mb-2">
-            <strong>
-              Applied ({appliedCount}/{MAX_GRADE12_APPLICATIONS}):
-            </strong>{' '}
-            {applications.map((a) => `${a.courseName} (${a.university})`).join(' · ')}
+        {/* FILTER CHIPS (QUALIFICATIONS TAB ONLY) */}
+        {activeTab === 'QUALIFICATIONS' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            {FILTER_CHIPS.map((chip) => {
+              const active = filterChip === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setFilterChip(chip.id)}
+                  className={`px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors border ${
+                    active
+                      ? 'bg-[#0B5FA5] border-[#0B5FA5] text-white'
+                      : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-slate-50'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
           </div>
         )}
+      </div>
 
-        {/* LIST */}
-        <div id="uniListADD">
-          {activeTab === 'QUALIFICATIONS' ? (
-            groupedQuals.length === 0 ? (
-              <div className="bg-[#1e293b] p-[12px] rounded-[10px] my-[8px] text-center text-[13px] text-[#94a3b8]">
-                No degrees match &ldquo;{search}&rdquo;.
+      {/* SINGLE SCROLLABLE WHITE LIST AREA */}
+      <div id="uniListADD" className="flex-1 min-h-0 overflow-y-auto pb-[100px] bg-white">
+        {activeTab === 'QUALIFICATIONS' ? (
+          groupedQuals.length === 0 ? (
+            <div className="mx-4 mt-8 rounded-xl bg-slate-50 border border-[#E2E8F0] p-6 text-center space-y-3">
+              <div className="text-3xl">🔍</div>
+              <div className="text-[14px] font-bold text-[#111827]">
+                No qualifications found, try IT, Law, Nursing.
               </div>
-            ) : (
-              groupedQuals.map((section) => (
-                <div key={section.tier} className="mb-2">
-                  <div className="text-[11.5px] font-bold uppercase tracking-wide text-[#7dd3fc] px-1 pt-2 pb-1 flex items-center justify-between">
-                    <span>{section.heading}</span>
-                    <span className="text-[#94a3b8]">{section.items.length}</span>
-                  </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setFilterChip('ALL');
+                }}
+                className="px-4 py-2 rounded-lg bg-[#0B5FA5] text-white text-[12.5px] font-extrabold"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            groupedQuals.map((section) => (
+              <div key={section.tier}>
+                {/* CENTERED GREY SECTION HEADER BAR */}
+                <div className="sticky top-0 z-10 w-full px-4 py-1.5 bg-[#64748B] text-white text-[12px] font-black uppercase tracking-wider text-center">
+                  {section.heading} · {section.nqfLabel} ({section.items.length})
+                </div>
 
+                {/* CLEAN WHITE LIST ROWS */}
+                <div className="divide-y divide-[#E2E8F0] bg-white border-b border-[#E2E8F0]">
                   {section.items.map((qual) => {
-                    const applied = isCourseApplied(qual.name, qual.institution);
-                    const isEarned = completedIds.has(qual.id);
-                    const studyingNow =
-                      sim.collegeState?.programName?.toLowerCase() === qual.name.toLowerCase();
-                    const tierOk = hasTierPrereq(qual.tier);
-                    const isPostgrad =
-                      qual.tier === 'honours' ||
-                      qual.tier === 'masters' ||
-                      qual.tier === 'phd';
-                    const elig = checkQualificationEligibility(qual, {
-                      age: sim.age,
-                      smarts: sim.stats.smarts,
-                      matricTier: sim.matricTier,
-                      completedIds: resolvedCompletedIds,
-                      hasActiveCourse: false,
-                      inPrison: Boolean(sim.prison?.inPrison),
-                    });
-                    const yearlyCost = getCostPerYear(qual.cost, qual.durationMonths);
+                    const meta = getQualActionMeta(qual, section.reqLabel);
                     const durationStr = formatDuration(qual.durationMonths);
-                    const collegeType: 'university' | 'college' =
-                      qual.tier === 'higher_certificate' || qual.tier === 'diploma'
-                        ? 'college'
-                        : 'university';
-
-                    let btnLabel = 'Apply';
-                    let disabled = false;
-                    let isGreen = true;
-                    let lockHint: string | null = null;
-
-                    if (isEarned) {
-                      btnLabel = 'Earned ✓';
-                      disabled = true;
-                      isGreen = true;
-                    } else if (!tierOk) {
-                      btnLabel = section.reqLabel ?? 'Locked';
-                      disabled = true;
-                      isGreen = false;
-                      lockHint = elig.reason ?? section.reqLabel ?? null;
-                    } else if (isPostgrad && !elig.eligible && elig.reason && elig.reason !== 'Completed') {
-                      btnLabel = 'Field Mismatch';
-                      disabled = true;
-                      isGreen = false;
-                      lockHint = elig.reason;
-                    } else if (inGrade12) {
-                      if (isPostgrad) {
-                        btnLabel = 'Need Degree';
-                        disabled = true;
-                        isGreen = false;
-                      } else if (applied) {
-                        btnLabel = 'Applied ✓';
-                        disabled = true;
-                        isGreen = true;
-                      } else if (maxReached) {
-                        btnLabel = 'Limit 3/3';
-                        disabled = true;
-                        isGreen = false;
-                      } else {
-                        btnLabel = 'Apply';
-                        isGreen = true;
-                      }
-                    } else if (finishedGrade12) {
-                      if (studyingNow) {
-                        btnLabel = 'Studying';
-                        disabled = true;
-                        isGreen = false;
-                      } else if (sim.prison?.inPrison) {
-                        btnLabel = 'In Prison';
-                        disabled = true;
-                        isGreen = false;
-                      } else if (!elig.eligible && elig.reason && !elig.reason.startsWith('Requires Age')) {
-                        btnLabel = 'Locked';
-                        disabled = true;
-                        isGreen = false;
-                        lockHint = elig.reason;
-                      } else {
-                        btnLabel = 'Enrol';
-                        isGreen = true;
-                      }
-                    } else {
-                      btnLabel = 'Grade 12+';
-                      disabled = true;
-                      isGreen = false;
-                    }
-
                     return (
                       <div
                         key={qual.id}
-                        className="bg-[#1e293b] p-[12px] rounded-[10px] my-[8px] text-left"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedQual(qual)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedQual(qual);
+                          }
+                        }}
+                        className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left bg-white hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
                       >
-                        <div className="text-[14.5px] font-bold text-white leading-snug">
-                          {qual.emoji} {qual.name}
-                        </div>
-                        <div className="text-[12.5px] text-[#7dd3fc] mt-0.5">
-                          {qual.institution}
-                        </div>
-                        <div className="text-[12px] text-[#94a3b8] mt-0.5 tabular-nums">
-                          {durationStr} ·{' '}
-                          <span className="text-[#4ade80] font-semibold">
-                            {formatRandShort(yearlyCost)}/year
-                          </span>{' '}
-                          · NQF {qual.nqfLevel}
-                        </div>
-                        {lockHint && !isEarned && (
-                          <div className="text-[11px] text-[#fbbf24] mt-1 leading-snug">
-                            🔒 {lockHint}
+                        {/* Left Emoji */}
+                        <span
+                          className="text-[26px] w-9 text-center leading-none shrink-0"
+                          aria-hidden="true"
+                        >
+                          {qual.emoji}
+                        </span>
+
+                        {/* Middle Content — auto-expanding, no cut off */}
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="text-[14.5px] font-extrabold text-[#0B5FA5] leading-snug break-words">
+                            {qual.name}
                           </div>
-                        )}
+                          <div className="text-[12px] text-[#64748B] leading-snug break-words">
+                            {qual.institution} • {durationStr}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-[11.5px] tabular-nums">
+                            <span className="text-[#059669] font-bold">
+                              {formatRandShort(meta.yearlyCost)}/year
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-[#E2E8F0] text-[#475569] text-[10px] font-bold leading-none">
+                              NQF {qual.nqfLevel}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Right Action Button */}
                         <button
                           type="button"
-                          disabled={disabled}
-                          onClick={() => {
-                            if (inGrade12) {
-                              onApply(qual.name, qual.institution);
-                            } else if (finishedGrade12) {
-                              onEnrol(qual.name, qual.institution, {
-                                durationYears: Math.max(1, qual.durationMonths / 12),
-                                costPerYear: yearlyCost,
-                                collegeType,
-                              });
+                          disabled={meta.disabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!meta.actionReady) {
+                              setSelectedQual(qual);
+                              return;
                             }
+                            triggerQualAction(qual, meta.yearlyCost, meta.collegeType);
                           }}
-                          className={`mt-[8px] rounded-[20px] px-[15px] py-[8px] text-[13px] text-white transition-opacity ${
-                            isGreen
-                              ? 'bg-[#22c55e] font-bold hover:opacity-90'
-                              : 'bg-[#475569] font-semibold opacity-95'
-                          } ${disabled ? 'cursor-not-allowed' : ''}`}
+                          className={`shrink-0 px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold whitespace-nowrap transition-colors ${
+                            meta.actionReady
+                              ? 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                              : meta.isEarned
+                              ? 'bg-emerald-50 text-[#059669] border border-emerald-200 cursor-default'
+                              : 'bg-slate-100 text-[#64748B] border border-[#CBD5E1]'
+                          } ${meta.disabled ? 'cursor-not-allowed' : ''}`}
                         >
-                          {btnLabel}
+                          {meta.btnLabel}
                         </button>
                       </div>
                     );
                   })}
                 </div>
-              ))
-            )
-          ) : filteredJobs.length === 0 ? (
-            <div className="bg-[#1e293b] p-[12px] rounded-[10px] my-[8px] text-center text-[13px] text-[#94a3b8]">
+              </div>
+            ))
+          )
+        ) : filteredJobs.length === 0 ? (
+          <div className="mx-4 mt-8 rounded-xl bg-slate-50 border border-[#E2E8F0] p-6 text-center space-y-3">
+            <div className="text-3xl">💼</div>
+            <div className="text-[14px] font-bold text-[#111827]">
               No jobs match &ldquo;{search}&rdquo;.
             </div>
-          ) : (
-            filteredJobs.map((job) => {
-              const unlocked = hasRequiredQualificationForJob(sim, job);
-              return (
-                <div
-                  key={job.id}
-                  className="bg-[#1e293b] p-[12px] rounded-[10px] my-[8px] text-left"
-                >
-                  <div className="text-[14.5px] font-bold text-white leading-snug">
-                    {job.emoji} {job.title}
-                  </div>
-                  <div className="text-[12.5px] text-[#4ade80] font-semibold mt-0.5 tabular-nums">
-                    {formatRandShort(job.salaryPerYear)}/year
-                  </div>
-                  <div className="text-[12px] text-[#94a3b8] mt-0.5">
-                    Requires: <span className="text-white font-semibold">{job.requiredLabel}</span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => {
-                      if (unlocked) onApplyForJob(job);
-                    }}
-                    className={`mt-[8px] rounded-[20px] px-[15px] py-[8px] text-[13px] text-white transition-opacity ${
-                      unlocked
-                        ? 'bg-[#22c55e] font-bold hover:opacity-90'
-                        : 'bg-[#475569] font-semibold cursor-not-allowed'
-                    }`}
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="px-4 py-2 rounded-lg bg-[#0B5FA5] text-white text-[12.5px] font-extrabold"
+            >
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <div>
+            <div className="sticky top-0 z-10 w-full px-4 py-1.5 bg-[#64748B] text-white text-[12px] font-black uppercase tracking-wider text-center">
+              Qualified Jobs ({filteredJobs.length})
+            </div>
+            <div className="divide-y divide-[#E2E8F0] bg-white border-b border-[#E2E8F0]">
+              {filteredJobs.map((job) => {
+                const unlocked = hasRequiredQualificationForJob(sim, job);
+                return (
+                  <div
+                    key={job.id}
+                    className="w-full px-4 py-3.5 flex items-center gap-3.5 bg-white"
                   >
-                    {unlocked ? 'Apply for Job' : `Need ${job.requiredLabel}`}
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full p-[12px] bg-[#1e293b] hover:bg-[#334155] text-white font-bold rounded-[10px] mt-[10px] text-[14px]"
-        >
-          CANCEL
-        </button>
+                    <span
+                      className="text-[26px] w-9 text-center leading-none shrink-0"
+                      aria-hidden="true"
+                    >
+                      {job.emoji}
+                    </span>
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      <div className="text-[14.5px] font-extrabold text-[#0B5FA5] leading-snug break-words">
+                        {job.title}
+                      </div>
+                      <div className="text-[12px] text-[#059669] font-bold tabular-nums">
+                        {formatRandShort(job.salaryPerYear)}/year
+                      </div>
+                      <div className="text-[11.5px] text-[#64748B] leading-snug break-words">
+                        Requires: {job.requiredLabel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => {
+                        if (unlocked) onApplyForJob(job);
+                      }}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold whitespace-nowrap ${
+                        unlocked
+                          ? 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                          : 'bg-slate-100 text-[#64748B] border border-[#CBD5E1] cursor-not-allowed'
+                      }`}
+                    >
+                      {unlocked ? 'Apply' : 'Locked'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* QUALIFICATION DETAIL POPUP (Unified EventCardModal) */}
+      {selectedQual && (() => {
+        const sec = TIER_SECTIONS.find((s) => s.tier === selectedQual.tier);
+        const meta = getQualActionMeta(selectedQual, sec?.reqLabel);
+        const durationStr = formatDuration(selectedQual.durationMonths);
+        const canSubmit = meta.actionReady && !meta.disabled;
+        return (
+          <EventCardModal
+            emoji={selectedQual.emoji}
+            category={`QUALIFICATION · NQF ${selectedQual.nqfLevel}`}
+            theme={canSubmit ? 'work' : 'neutral'}
+            title={selectedQual.name}
+            story={selectedQual.careerBenefit}
+            onClose={() => setSelectedQual(null)}
+            choices={[
+              ...(canSubmit
+                ? [
+                    {
+                      id: 'apply',
+                      label: inGrade12 ? 'Apply Now' : 'Enrol Now',
+                      subtitle: `${formatRandShort(meta.yearlyCost)}/year · Total ${formatRandShort(selectedQual.cost)}`,
+                    },
+                  ]
+                : []),
+              {
+                id: 'cancel',
+                label: 'Cancel',
+                subtitle: canSubmit ? 'Keep browsing list' : meta.lockHint || meta.btnLabel,
+              },
+            ]}
+            onChoose={(id) => {
+              const target = selectedQual;
+              setSelectedQual(null);
+              if (id === 'apply' && canSubmit) {
+                triggerQualAction(target, meta.yearlyCost, meta.collegeType);
+              }
+            }}
+          >
+            <div className="rounded-2xl bg-[#1A1D24] border border-[#2A2E38] p-3 text-[12.5px] space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#9AA3B2]">Institution</span>
+                <span className="font-bold text-white text-right">{selectedQual.institution}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#9AA3B2]">Duration</span>
+                <span className="font-bold text-white">{durationStr}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#9AA3B2]">Cost / Total</span>
+                <span className="font-bold text-emerald-400 tabular-nums">
+                  {formatRandShort(meta.yearlyCost)}/yr ({formatRandShort(selectedQual.cost)})
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#9AA3B2]">Requirements</span>
+                <span className="font-bold text-cyan-300 text-right">
+                  Age {selectedQual.minAge}+ · Smarts {selectedQual.minSmarts}% · {selectedQual.minMatric}
+                </span>
+              </div>
+              {meta.lockHint && (
+                <div className="pt-1 text-[11.5px] text-amber-300 font-semibold">
+                  🔒 {meta.lockHint}
+                </div>
+              )}
+            </div>
+          </EventCardModal>
+        );
+      })()}
     </div>
   );
 };
-

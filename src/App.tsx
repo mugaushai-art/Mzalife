@@ -15,6 +15,21 @@ import { SimActivitiesPanel } from './components/SimActivitiesPanel';
 import { SimAssetsPanel } from './components/SimAssetsPanel';
 import { AchievementsModal, AchievementToastBanner } from './components/AchievementsModal';
 import { SA_ACHIEVEMENTS } from './game/achievements';
+import { getJobEmoji } from './game/jobIcons';
+import {
+  SpecialPathSceneModal,
+  type SpecialPathModalState,
+} from './components/SpecialPathSceneModal';
+import {
+  getTurnKey,
+  pickMinistryScenario,
+  pickMusicPracticeScenario,
+  pickSoccerTryOutScenario,
+} from './game/specialPathScenes';
+import {
+  applyMinistrySceneOutcome,
+  applyMusicPracticeOutcome,
+} from './game/phoneJobsAndCareers';
 import {
   evaluateMzansiAchievements,
   loadPersistedMzansiAchievements,
@@ -161,6 +176,20 @@ import {
   MobilePhoneOSModal,
 } from './components/DevicesAndGadgetStoreModal';
 import { WorkplaceHubModal, type WorkplaceTab } from './components/WorkplaceHubModal';
+import { RefereeHubModal } from './components/RefereeHubModal';
+import { EventCardModal } from './components/shared/EventCardModal';
+import {
+  applyCommunityEncounterChoice,
+  buildCommunityCardChoices,
+  CommunityEncounterDef,
+  interactWithCommunityPerson,
+  pickCommunityEncounter,
+} from './game/communitySystem';
+import {
+  applyForRefereeCareer,
+  evaluateRefereeEligibility,
+  REFEREE_COURSE_COST,
+} from './game/refereeCareer';
 import { OfficeInterviewModal } from './components/OfficeInterviewModal';
 import { BackToSectionButton } from './components/shared/BackToSectionButton';
 import {
@@ -178,7 +207,18 @@ import {
   createOfficeInterviewSession,
   type OfficeInterviewSession,
 } from './game/officeInterviewEngine';
-import { hasComputer, hasSocialMediaAccess } from './game/devicesAndWorkplace';
+import {
+  COMPUTER_CATALOG,
+  hasComputer,
+  hasSocialMediaAccess,
+  PHONE_CATALOG,
+} from './game/devicesAndWorkplace';
+import {
+  OccupationCategoriesList,
+  OccupationFourCardHub,
+  type OccupationCategoryItem,
+  type OccupationSubView,
+} from './components/OccupationCleanHub';
 import { SaveManager } from './core/SaveManager';
 import { centsToWholeRands } from './core/TransactionEngine';
 import { BitlifeStartFlow } from './components/BitlifeStartFlow';
@@ -408,7 +448,6 @@ import {
   triggerDynamicScenario,
   triggerStoryActivity,
   useDrugItem,
-  useJobRecruiter,
   visitOwnedBusiness,
   watchFootballMatch,
   watchTVChannel,
@@ -1167,6 +1206,7 @@ export default function App() {
   const [activeWorkEvent, setActiveWorkEvent] = useState<RandomWorkEventDef | null>(null);
   const [showOtherJobs, setShowOtherJobs] = useState(false);
   const [jobSectorFilter, setJobSectorFilter] = useState<'ALL' | JobSectorId>('ALL');
+  const [jobPageSubView, setJobPageSubView] = useState<OccupationSubView>('HUB');
   const [deathRecapDismissed, setDeathRecapDismissed] = useState(false);
   const [birthModalOpen, setBirthModalOpen] = useState(false);
   const [socialFeedback, setSocialFeedback] = useState<string | null>(null);
@@ -1174,6 +1214,7 @@ export default function App() {
   const [toastNews, setToastNews] = useState<NewsArticle | null>(null);
   const [openedNewsArticle, setOpenedNewsArticle] = useState<NewsArticle | null>(null);
   const [homeOpen, setHomeOpen] = useState(false);
+  const [activeCommunityEncounter, setActiveCommunityEncounter] = useState<CommunityEncounterDef | null>(null);
   const [tuckShopOpen, setTuckShopOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [mzansiAchievements, setMzansiAchievements] = useState<PersistedMzansiAchievements>(() =>
@@ -1200,6 +1241,7 @@ export default function App() {
   const [streetActionsOpen, setStreetActionsOpen] = useState(false);
   const [syndicateCompanyOpen, setSyndicateCompanyOpen] = useState(false);
   const [soccerCareerOpen, setSoccerCareerOpen] = useState(false);
+  const [specialPathModal, setSpecialPathModal] = useState<SpecialPathModalState | null>(null);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [activePackHubId, setActivePackHubId] = useState<MarketplaceItemId | null>(null);
   const [languageMode, setLanguageMode] = useState<GameLanguageMode>(() => loadLanguageMode());
@@ -1219,6 +1261,9 @@ export default function App() {
   const [computerOpen, setComputerOpen] = useState(false);
   const [deviceRequiredKind, setDeviceRequiredKind] = useState<'social' | 'computer' | null>(null);
   const [workplaceOpen, setWorkplaceOpen] = useState(false);
+  const [refereeHubOpen, setRefereeHubOpen] = useState(false);
+  const [refLockReasons, setRefLockReasons] = useState<string[] | null>(null);
+  const [refWelcomePopup, setRefWelcomePopup] = useState<string | null>(null);
   const [hiddenShortcuts, setHiddenShortcuts] = useState<LifeSectionId[]>(() =>
     loadHiddenShortcuts()
   );
@@ -1758,7 +1803,10 @@ export default function App() {
       Boolean(sim.pendingBusinessDrama) ||
       Boolean(sim.pendingBusinessWar) ||
       Boolean(sim.pendingBrokerEvent) ||
-      Boolean(sim.pendingAuditEvent);
+      Boolean(sim.pendingAuditEvent) ||
+      refereeHubOpen ||
+      Boolean(refLockReasons) ||
+      Boolean(refWelcomePopup);
     document.body.style.overflow = anyModalOpen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
@@ -1778,6 +1826,9 @@ export default function App() {
     sim.pendingBusinessWar,
     sim.pendingBrokerEvent,
     sim.pendingAuditEvent,
+    refereeHubOpen,
+    refLockReasons,
+    refWelcomePopup,
   ]);
 
   const closeAllModals = useCallback((keepOutcome = false) => {
@@ -1787,6 +1838,7 @@ export default function App() {
     setComputerOpen(false);
     setDeviceRequiredKind(null);
     setWorkplaceOpen(false);
+    setRefereeHubOpen(false);
     setChoiceBoxOpen(false);
     setEditNameOpen(false);
     setFamilyTreeOpen(false);
@@ -2109,6 +2161,16 @@ export default function App() {
         triggerEffect('fail');
       } else if (result.hasChoice) {
         soundFX.playPopup();
+      } else if (
+        result.state.age >= 6 &&
+        !result.state.pendingReportCard &&
+        !result.state.pendingHighSchoolSelection &&
+        !result.state.pendingChildLunch &&
+        !result.state.prison?.inPrison &&
+        Math.random() < 0.25
+      ) {
+        setActiveCommunityEncounter(pickCommunityEncounter(result.state));
+        soundFX.playPopup();
       }
     } catch {
       const errState: SimState = {
@@ -2303,6 +2365,10 @@ export default function App() {
       }
       if (workplaceOpen) {
         if (e.code === 'Escape') setWorkplaceOpen(false);
+        return;
+      }
+      if (refereeHubOpen) {
+        if (e.code === 'Escape') setRefereeHubOpen(false);
         return;
       }
       if (socialMediaOpen) {
@@ -2733,7 +2799,7 @@ export default function App() {
     >
       {deathSoundSrc && <audio id="deathSound" src={deathSoundSrc} preload="auto" />}
       <ActionEffectsOverlay />
-      {toastAchievement && sim.alive ? (
+      {toastAchievement && sim.alive && !hasBlockingQueuePopup ? (
         <AchievementToastBanner
           achievement={toastAchievement}
           isBlack={isBlack}
@@ -2744,7 +2810,7 @@ export default function App() {
           }}
           onDismiss={() => setToastAchievement(null)}
         />
-      ) : toastProgressionMsg && sim.alive ? (
+      ) : toastProgressionMsg && sim.alive && !hasBlockingQueuePopup ? (
         <div
           role="status"
           aria-live="polite"
@@ -2752,7 +2818,7 @@ export default function App() {
         >
           {toastProgressionMsg}
         </div>
-      ) : toastNews && sim.alive ? (
+      ) : toastNews && sim.alive && !hasBlockingQueuePopup ? (
         <NewsNotificationBanner
           article={toastNews}
           isBlack={isBlack}
@@ -3207,11 +3273,16 @@ export default function App() {
                     closeAllModals(false);
                     switch (sectionId) {
                       case 'work':
-                        if (sim.job) setWorkplaceOpen(true);
+                        if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+                        else if (sim.job) setWorkplaceOpen(true);
                         else {
                           setShowOtherJobs(true);
+                          setJobPageSubView('CATEGORIES');
                           setActiveTab('JOB');
                         }
+                        break;
+                      case 'referee':
+                        if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
                         break;
                       case 'activities':
                         setLivingSocietyConfig({ category: 'GRID' });
@@ -3735,8 +3806,8 @@ export default function App() {
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-black/10">
-                {sim.isStudying && !sim.prison?.inPrison && (
+              <div className={jobPageSubView === 'HUB' ? '' : 'divide-y divide-black/10'}>
+                {jobPageSubView !== 'HUB' && sim.isStudying && !sim.prison?.inPrison && (
                   <div className="my-2 rounded-[10px] border border-slate-200 overflow-hidden bg-white shadow-xs">
                     <div className="px-3 py-1.5 bg-[#64748B] text-white text-[11px] font-black uppercase tracking-wider">
                       You
@@ -3843,12 +3914,158 @@ export default function App() {
                 )}
 
                 {sim.hasCriminalRecord && (
-                  <div className="py-2.5 text-xs text-amber-700 font-semibold">
+                  <div className="py-2 text-[11.5px] text-amber-700 font-semibold">
                     ⚠️ Criminal Record on file — Clean-record Police, Corporate, Law & Medical jobs are locked.
                   </div>
                 )}
 
-                {sim.age >= 12 && Boolean(sim.lifePathState?.activePathId) && !isStreetHustlerJob(sim.job) && (
+                {/* Compact Top Status Banner: Grade 12 Matric, Smarts/Looks (always visible on Hub) */}
+                {jobPageSubView === 'HUB' && (
+                  <div className="my-2 px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between text-xs flex-wrap gap-2">
+                    <div className="min-w-0">
+                      <span className="font-black text-[#0A1931]">{matricLabel}</span>
+                      {sim.activeCourse && (
+                        <div className="text-[11px] text-blue-700 font-semibold">
+                          📖 Studying: {sim.activeCourse.name} ({sim.activeCourse.monthsCompleted}/{sim.activeCourse.durationMonths}mo)
+                        </div>
+                      )}
+                      {!sim.activeCourse && (sim.completedCourses?.length ?? 0) > 0 && (
+                        <div className={`text-[11px] ${moneyGreen}`}>
+                          🎓 {sim.completedCourses!.length}/{SA_COURSES.length} Qualifications earned
+                        </div>
+                      )}
+                      {sim.pendingJobCallback && (
+                        <div className="text-[11px] text-amber-700 font-semibold">
+                          📞 Callback pending from {sim.pendingJobCallback.bossName}
+                        </div>
+                      )}
+                    </div>
+                    <span className="font-mono font-bold tabular-nums text-slate-600 shrink-0">
+                      Smarts {sim.stats.smarts}% · Looks {sim.stats.looks}%
+                    </span>
+                  </div>
+                )}
+
+                {/* MAIN JOB HUB: CLEAN WHITE LIST LAYOUT (You / Just For You / All) */}
+                {jobPageSubView === 'HUB' && (
+                  <OccupationFourCardHub
+                    employedTitle={sim.job?.title ?? null}
+                    stressPct={sim.enrolledStress ?? (sim.job ? 25 : 10)}
+                    hasComputerOwned={hasComputer(sim)}
+                    hasPhoneOwned={Boolean(sim.ownedPhone)}
+                    cheapestComputerPrice={Math.min(...COMPUTER_CATALOG.map((c) => c.price))}
+                    cheapestPhonePrice={Math.min(...PHONE_CATALOG.map((p) => p.price))}
+                    needsDiploma={Boolean(sim.age >= 18 && sim.schoolDroppedOut && sim.matricTier === 'NONE')}
+                    careerHistoryCount={sim.careerHistory?.length ?? 0}
+                    disabled={Boolean(sim.prison?.inPrison)}
+                    onOpenWorkActivities={() => setJobPageSubView('WORK_ACTIVITIES')}
+                    onOpenCategories={() => setJobPageSubView('CATEGORIES')}
+                    onSelectCategory={(sector) => {
+                      setJobSectorFilter(sector);
+                      setJobPageSubView('CATEGORY_JOBS');
+                    }}
+                    onOpenComputer={() => setComputerOpen(true)}
+                    onBuyComputer={() => setGadgetStoreTab('computers')}
+                    onOpenPhoneJobs={() => {
+                      setPhoneInitialApp('JOBS');
+                      setPhoneOpen(true);
+                    }}
+                    onBuyPhone={() => setGadgetStoreTab('phones')}
+                    onOpenEducation={() => {
+                      if (sim.isStudying || hasComputer(sim)) setEducationOpen(true);
+                      else if (sim.age >= 18 && sim.schoolDroppedOut && sim.matricTier === 'NONE') {
+                        setCoursesOpen(true);
+                      } else {
+                        setDeviceRequiredKind('computer');
+                      }
+                    }}
+                    onOpenFreelance={() => setOccupationHubMode('FREELANCE')}
+                    onOpenCareerHistory={() => setScriptwriterModal('career_history')}
+                  />
+                )}
+
+                {/* SUB-VIEW 1: JOB CATEGORIES LIST */}
+                {jobPageSubView === 'CATEGORIES' && (() => {
+                  const countSector = (s: JobSectorId) =>
+                    marketJobs.filter((j) => j.sector === s).length;
+                  const categories: OccupationCategoryItem[] = [
+                    { id: 'ALL', emoji: '🌐', title: 'All Careers', subtitle: 'Browse every career, Sport, Music, Ministry & more', count: marketJobs.length },
+                    { id: 'Teen & Youth', emoji: '🧢', title: 'Teen & Youth', subtitle: 'Early hustles, part-time & starter shifts', count: countSector('Teen & Youth') },
+                    { id: 'Sport', emoji: '⚽', title: 'Sports / SAFA', subtitle: 'Football Referee, Soccer Star & sports careers', count: countSector('Sport') },
+                    { id: 'Music', emoji: '🎤', title: 'Music', subtitle: 'Music Hobby, Record Deals & artist roles', count: countSector('Music') },
+                    { id: 'Entertainment', emoji: '🎬', title: 'Entertainment', subtitle: 'Acting, media, film & fame paths', count: countSector('Entertainment') },
+                    { id: 'Trades', emoji: '🔧', title: 'Trades', subtitle: 'Electrician, mechanic, plumbing & artisan roles', count: countSector('Trades') },
+                    { id: 'Business', emoji: '💼', title: 'Business', subtitle: 'Retail, entrepreneurship & commerce', count: countSector('Business') },
+                    { id: 'Transport', emoji: '🚕', title: 'Transport', subtitle: 'Taxi, logistics, courier & driving careers', count: countSector('Transport') },
+                    { id: 'Agriculture', emoji: '🌾', title: 'Agriculture', subtitle: 'Farming, livestock & agribusiness', count: countSector('Agriculture') },
+                    { id: 'Hospitality', emoji: '🍽️', title: 'Hospitality', subtitle: 'Hotels, restaurants, chefs & tourism', count: countSector('Hospitality') },
+                    { id: 'Community', emoji: '⛪', title: 'Community & Ministry', subtitle: 'Ministry / Pastor Path & local service roles', count: countSector('Community') },
+                    { id: 'Politics', emoji: '🏛️', title: 'Politics', subtitle: 'Civic leadership & public office', count: countSector('Politics') },
+                    { id: 'Criminal', emoji: '🕶️', title: 'Criminal Sector', subtitle: 'High risk underworld & Street Syndicate', count: countSector('Criminal'), danger: true },
+                  ];
+                  return (
+                    <OccupationCategoriesList
+                      categories={categories}
+                      careerHistoryCount={sim.careerHistory?.length ?? 0}
+                      onBack={() => setJobPageSubView('HUB')}
+                      onSelectCategory={(sector) => {
+                        setJobSectorFilter(sector);
+                        setJobPageSubView('CATEGORY_JOBS');
+                      }}
+                      onOpenCareerHistory={() => setScriptwriterModal('career_history')}
+                      onOpenFreelance={() => setOccupationHubMode('FREELANCE')}
+                    />
+                  );
+                })()}
+
+                {/* SUB-VIEW 2: WORK ACTIVITIES */}
+                {jobPageSubView === 'WORK_ACTIVITIES' && (
+                  <div className="bg-white text-[#111827] -mx-2 pb-4">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#E2E8F0] sticky top-0 bg-white z-10">
+                      <button
+                        type="button"
+                        onClick={() => setJobPageSubView('HUB')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#1E3A8A] text-white text-xs font-bold"
+                      >
+                        ‹ Back
+                      </button>
+                      <h3 className="text-sm font-black text-[#0A1931]">Work Activities</h3>
+                      <span className="w-12" aria-hidden="true" />
+                    </div>
+
+                    {!sim.job && (
+                      <div className="bg-white border-b border-[#E2E8F0]">
+                        <div className="w-full px-4 py-1.5 bg-[#64748B] text-white text-[12px] font-black uppercase tracking-wider text-center">
+                          Employment Status
+                        </div>
+                        <div className="px-4 py-6 text-center space-y-3">
+                          <div className="text-4xl">💼</div>
+                          <div className="text-base font-extrabold text-[#0B5FA5]">No job yet</div>
+                          <p className="text-xs text-[#64748B] max-w-xs mx-auto leading-relaxed">
+                            Browse SA careers to land your first job, or pick up general work hustles.
+                          </p>
+                          <div className="flex flex-col gap-2 pt-1 max-w-xs mx-auto">
+                            <button
+                              type="button"
+                              onClick={() => setJobPageSubView('CATEGORIES')}
+                              className="w-full py-2.5 rounded-lg bg-[#0B5FA5] hover:bg-[#094C86] text-white text-sm font-extrabold"
+                            >
+                              💼 Find Job
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(sim.prison?.inPrison)}
+                              onClick={() => setLivingSocietyConfig({ category: 'EMPLOYMENT' })}
+                              className="w-full py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B5FA5] text-xs font-bold border border-[#E2E8F0]"
+                            >
+                              🌍 General Work Actions
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                {sim.job && sim.age >= 12 && Boolean(sim.lifePathState?.activePathId) && !isStreetHustlerJob(sim.job) && (
                   <div className="py-3">
                     <LifePathDashboardCard
                       sim={sim}
@@ -4016,8 +4233,8 @@ export default function App() {
                         activeLpDef={activeLpDef ?? null}
                         crimCo={crimCoView}
                         socState={socView}
-                        showOtherJobs={showOtherJobs}
-                        onToggleOtherJobs={() => setShowOtherJobs((v) => !v)}
+                        showOtherJobs={false}
+                        onToggleOtherJobs={() => setJobPageSubView('CATEGORIES')}
                         onOpenBossOffice={() => setActiveOffice('boss')}
                         onOpenCareerOffice={() => setActiveOffice('career')}
                         onOpenModal={(kind) => setScriptwriterModal(kind)}
@@ -4033,7 +4250,10 @@ export default function App() {
                           if (sim.isStudying || hasComputer(sim)) setCoursesOpen(true);
                           else setDeviceRequiredKind('computer');
                         }}
-                        onOpenWorkplace={() => setWorkplaceOpen(true)}
+                        onOpenWorkplace={() => {
+                          if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+                          else setWorkplaceOpen(true);
+                        }}
                         onStreetAction={(payload) => {
                           const next = structuredClone(sim);
                           const comp = ensureCriminalCompanyState(
@@ -4154,303 +4374,42 @@ export default function App() {
                   );
                 })()}
 
-                {!sim.job && (
-                <div className="py-2.5 flex items-center justify-between text-xs flex-wrap gap-2">
-                  <div>
-                    <span className="font-bold">{matricLabel}</span>
-                    {sim.activeCourse && (
-                      <div className="text-[11px] text-blue-700 font-semibold">
-                        📖 Studying: {sim.activeCourse.name} ({sim.activeCourse.monthsCompleted}/{sim.activeCourse.durationMonths}mo)
-                      </div>
-                    )}
-                    {!sim.activeCourse && (sim.completedCourses?.length ?? 0) > 0 && (
-                      <div className={`text-[11px] ${moneyGreen}`}>
-                        🎓 {sim.completedCourses!.length}/{SA_COURSES.length} Qualifications earned
-                      </div>
-                    )}
-                    {sim.pendingJobCallback && (
-                      <div className="text-[11px] text-amber-700 font-semibold">
-                        📞 Callback pending from {sim.pendingJobCallback.bossName} on next +6 MONTHS!
-                      </div>
-                    )}
-                    {sim.lastTaxReceipt && (
-                      <div className="text-[11px] text-indigo-700 font-semibold tabular-nums">
-                        🧾 Latest SARS Tax: {formatRand(sim.lastTaxReceipt.payeTax + sim.lastTaxReceipt.businessTax)} · Career Total {formatRand(sim.totalTaxesPaid ?? 0)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`font-mono tabular-nums ${mutedText}`}>
-                      Smarts {sim.stats.smarts}% · Looks {sim.stats.looks}%
-                    </span>
-                    <button
-                      type="button"
-                      disabled={Boolean(sim.prison?.inPrison)}
-                      onClick={() => setLivingSocietyConfig({ category: 'EMPLOYMENT' })}
-                      className={`px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                        sim.prison?.inPrison ? `border ${borderHairline} opacity-40` : subtleBtn
-                      }`}
-                    >
-                      🌍 Work Actions
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(sim.prison?.inPrison)}
-                      onClick={() => setOccupationHubMode('HUB')}
-                      className={`px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                        sim.prison?.inPrison ? `border ${borderHairline} opacity-40` : subtleBtn
-                      }`}
-                    >
-                      💼 Occupation
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(sim.prison?.inPrison)}
-                      onClick={() => {
-                        if (hasComputer(sim)) setComputerOpen(true);
-                        else setGadgetStoreTab('computers');
-                      }}
-                      className={`px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                        sim.prison?.inPrison ? `border ${borderHairline} opacity-40` : subtleBtn
-                      }`}
-                    >
-                      {hasComputer(sim) ? '💻 Open Computer' : '🛍️ Buy Computer (Jobs & Uni)'}
-                    </button>
-                  </div>
                 </div>
                 )}
 
-                {/* Street Hustler Syndicate + Soccer & Football Manager Career Hubs (only when browsing jobs) */}
-                {!sim.job && (() => {
-                  const counters = ensureActionCounters(sim);
-                  const hustlerRank = getStreetHustlerRankInfo(counters.crimesCommittedCount);
-                  const syndicate = ensureCriminalCompanyState(
-                    sim.criminalCompany,
-                    sim.name,
-                    counters.crimesCommittedCount
-                  );
-                  const soccer = ensureSoccerCareerState(sim.soccerCareer);
-                  const canShowSyndicate =
-                    sim.age >= 14 &&
-                    (syndicate.unlocked ||
-                      syndicate.founded ||
-                      counters.crimesCommittedCount >= 1);
-                  const canShowSoccer =
-                    Boolean(marketplace.owned.soccer_star) ||
-                    (sim.age >= 12 &&
-                      (soccer.unlocked ||
-                        soccer.active ||
-                        sim.lifePathState?.activePathId === 'soccer_player' ||
-                        (counters.soccerPlayedCount ?? 0) > 0 ||
-                        counters.soccerGoalsCount > 0));
-
-                  if (!canShowSyndicate && !canShowSoccer) return null;
+                {/* SUB-VIEW 3: CATEGORY JOBS (Clean white list style matching Occupation Hub) */}
+                {jobPageSubView === 'CATEGORY_JOBS' && (() => {
                   return (
-                    <div className="py-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {canShowSyndicate && (
-                        <button
-                          type="button"
-                          onClick={() => setSyndicateCompanyOpen(true)}
-                          className="rounded-2xl border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 p-3 text-left transition-colors space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-black text-amber-300">
-                              🕶️ {syndicate.founded ? syndicate.companyName : 'My Street Syndicate'}
-                            </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200">
-                              {syndicate.founded ? 'Manage' : syndicate.unlocked ? 'Launch!' : `${counters.crimesCommittedCount}/5`}
-                            </span>
-                          </div>
-                          <div className={`text-[11px] ${mutedText}`}>
-                            {hustlerRank.tier > 0
-                              ? `${hustlerRank.title} · Crimes ${counters.crimesCommittedCount}`
-                              : `Street Hustler Tier · ${counters.crimesCommittedCount} crimes`}
-                          </div>
-                        </button>
-                      )}
-
-                      {canShowSoccer && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (marketplace.owned.soccer_star && !soccer.active) {
-                              setActivePackHubId('soccer_star');
-                              return;
-                            }
-                            if (!soccer.unlocked && !soccer.active) {
-                              const unlocked = unlockOrStartSoccerTrial(sim);
-                              setSim(unlocked.state);
-                              saveStateImmediately(unlocked.state);
-                            }
-                            setSoccerCareerOpen(true);
-                          }}
-                          className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 p-3 text-left transition-colors space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-black text-emerald-300">
-                              ⚽ {soccer.active ? `${soccer.clubName} (${soccer.position})` : 'Soccer Star · Try Out for Team'}
-                            </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">
-                              {soccer.active ? `Rank ${soccer.rank}/8` : 'TRY OUT'}
-                            </span>
-                          </div>
-                          <div className={`text-[11px] ${mutedText}`}>
-                            {soccer.active
-                              ? `${soccer.leagueName} · ${soccer.seasonGoals}G ${soccer.seasonAssists}A`
-                              : marketplace.owned.soccer_star
-                              ? 'Try out for Kaizer Chiefs, Orlando Pirates or Mamelodi Sundowns'
-                              : `Trial Goal: Diski ${counters.soccerPlayedCount ?? 0}/10 · Goals ${counters.soccerGoalsCount}/15 · Train ${counters.trainingCount}/10`}
-                          </div>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {(!sim.job || showOtherJobs) && (
-                  <>
-                    {/* Phone Job Search Info Banner */}
-                    <div className="my-2 rounded-xl bg-blue-50 border border-blue-200 p-3 flex items-center justify-between gap-2 text-[#1E3A8A]">
-                      <div className="text-[11.5px] leading-snug">
-                        <div className="font-bold">
-                          Looking for a professional job? Use your Phone &gt; Job Search.
-                        </div>
-                        <div className="text-[10.5px] text-blue-700">
-                          Degree jobs are not listed here.
-                        </div>
-                      </div>
+                  <div className="bg-white text-[#111827] -mx-2 pb-6 border-t border-b border-[#E2E8F0]">
+                    {/* TOP SUB-HEADER */}
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#E2E8F0] sticky top-0 bg-white z-10">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (sim.ownedPhone) {
-                            setPhoneInitialApp('JOBS');
-                            setPhoneOpen(true);
-                          } else {
-                            setGadgetStoreTab('phones');
-                          }
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[10.5px] font-bold shrink-0 whitespace-nowrap"
+                        onClick={() => setJobPageSubView('CATEGORIES')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#1E3A8A] text-white text-xs font-bold shrink-0"
                       >
-                        {sim.ownedPhone ? '📱 Open Phone' : '📱 Buy Phone'}
+                        ‹ Categories
+                      </button>
+                      <h3 className="text-sm font-black text-[#0A1931] text-center leading-tight">
+                        {jobSectorFilter === 'ALL'
+                          ? `All Careers (${marketJobs.length})`
+                          : jobSectorFilter === 'Sport'
+                          ? 'Sports / SAFA'
+                          : jobSectorFilter === 'Community'
+                          ? 'Community & Ministry'
+                          : `${jobSectorFilter} Sector`}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setJobPageSubView('HUB')}
+                        className="text-xs font-extrabold text-[#0B5FA5] hover:text-[#1E3A8A] shrink-0 px-1"
+                      >
+                        Hub
                       </button>
                     </div>
 
-                    {/* Special Career Paths: Music Hobby, Ministry & Politician */}
-                    {(() => {
-                      const mus = { ...DEFAULT_MUSIC_HOBBY, ...(sim.musicHobby ?? {}) };
-                      const min = { ...DEFAULT_MINISTRY_STATE, ...(sim.ministryCareer ?? {}) };
-                      return (
-                        <div className="grid grid-cols-1 gap-2 py-2">
-                          <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1.5 text-[#111827]">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-xs font-black">🎤 Music Hobby &amp; Record Deals</div>
-                              <span className="text-[10px] font-bold text-[#0B5FA5]">
-                                {mus.signedLabel
-                                  ? `Signed: ${mus.signedLabel}`
-                                  : `${mus.followers.toLocaleString('en-ZA')} followers · ${mus.songs.length} songs`}
-                              </span>
-                            </div>
-                            <div className="text-[10.5px] text-slate-600">
-                              {mus.signedLabel
-                                ? 'Official recording artist career active!'
-                                : 'Hobby phase: release songs (no salary yet). Hit 10,000+ followers for a record deal.'}
-                            </div>
-                            <div className="flex gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = practiceMusicHobby(sim);
-                                  setSim(res.state);
-                                  saveStateImmediately(res.state);
-                                  setNotice(res.msg);
-                                }}
-                                className="flex-1 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold"
-                              >
-                                Practice ({mus.practiceLevel}%)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = releaseHobbySong(sim);
-                                  setSim(res.state);
-                                  saveStateImmediately(res.state);
-                                  setNotice(res.msg);
-                                  if (res.ok) soundFX.playSuccessChord();
-                                  else soundFX.playWarningTone();
-                                }}
-                                className="flex-1 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[11px] font-bold"
-                              >
-                                Release Song (-R800)
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1.5 text-[#111827]">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-xs font-black">⛪ Ministry / Pastor Path</div>
-                              <span className="text-[10px] font-bold text-emerald-700">
-                                {min.stage === 'pastor'
-                                  ? `Pastor · ${min.congregationSize} members`
-                                  : `Faith ${min.faith}% · ${min.congregationSize} members`}
-                              </span>
-                            </div>
-                            <div className="flex gap-1.5">
-                              {min.stage !== 'pastor' ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const res = advanceMinistryAction(sim, 'volunteer');
-                                      setSim(res.state);
-                                      saveStateImmediately(res.state);
-                                      setNotice(res.msg);
-                                    }}
-                                    className="flex-1 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold"
-                                  >
-                                    Church Volunteer
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const res = advanceMinistryAction(sim, 'lead_youth');
-                                      setSim(res.state);
-                                      saveStateImmediately(res.state);
-                                      setNotice(res.msg);
-                                    }}
-                                    className="flex-1 py-1.5 rounded-lg bg-[#22C55E] text-white text-[11px] font-bold"
-                                  >
-                                    Lead Youth Group
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const res = advanceMinistryAction(sim, 'grow_church');
-                                    setSim(res.state);
-                                    saveStateImmediately(res.state);
-                                    setNotice(res.msg);
-                                  }}
-                                  className="flex-1 py-1.5 rounded-lg bg-[#22C55E] text-white text-[11px] font-bold"
-                                >
-                                  Grow Congregation &amp; Offerings
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setPoliticsOpen(true)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#0A1931] text-white text-[11px] font-bold shrink-0"
-                              >
-                                🏛️ Politics
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
                     {/* Sector Filter Bar across non-degree Job Market */}
-                    <div className="py-2 flex items-center gap-1.5 overflow-x-auto journal-scroll">
+                    <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-[#E2E8F0] bg-white">
                       {(
                         [
                           'ALL',
@@ -4474,10 +4433,10 @@ export default function App() {
                             key={sector}
                             type="button"
                             onClick={() => setJobSectorFilter(sector)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                            className={`px-3 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors border ${
                               active
-                                ? 'bg-[#0A1931] text-white'
-                                : `border ${borderHairline} ${mutedText}`
+                                ? 'bg-[#0B5FA5] border-[#0B5FA5] text-white'
+                                : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-slate-50'
                             }`}
                           >
                             {sector === 'ALL' ? `All (${marketJobs.length})` : sector}
@@ -4486,11 +4445,315 @@ export default function App() {
                       })}
                     </div>
 
+                    {/* Featured Special Paths (White list rows, no dark/tinted boxy cards) */}
+                    {(() => {
+                      const counters = ensureActionCounters(sim);
+                      const hustlerRank = getStreetHustlerRankInfo(counters.crimesCommittedCount);
+                      const syndicate = ensureCriminalCompanyState(
+                        sim.criminalCompany,
+                        sim.name,
+                        counters.crimesCommittedCount
+                      );
+                      const soccer = ensureSoccerCareerState(sim.soccerCareer);
+                      const canShowSyndicate =
+                        (jobSectorFilter === 'ALL' || jobSectorFilter === 'Criminal') &&
+                        sim.age >= 14 &&
+                        (syndicate.unlocked ||
+                          syndicate.founded ||
+                          counters.crimesCommittedCount >= 1);
+                      const canShowSoccer =
+                        (jobSectorFilter === 'ALL' || jobSectorFilter === 'Sport') &&
+                        (Boolean(marketplace.owned.soccer_star) ||
+                          (sim.age >= 12 &&
+                            (soccer.unlocked ||
+                              soccer.active ||
+                              sim.lifePathState?.activePathId === 'soccer_player' ||
+                              (counters.soccerPlayedCount ?? 0) > 0 ||
+                              counters.soccerGoalsCount > 0)));
+                      const mus = { ...DEFAULT_MUSIC_HOBBY, ...(sim.musicHobby ?? {}) };
+                      const min = { ...DEFAULT_MINISTRY_STATE, ...(sim.ministryCareer ?? {}) };
+                      const showMusic = jobSectorFilter === 'ALL' || jobSectorFilter === 'Music';
+                      const showMinistry =
+                        jobSectorFilter === 'ALL' ||
+                        jobSectorFilter === 'Community' ||
+                        jobSectorFilter === 'Politics';
+
+                      if (!canShowSyndicate && !canShowSoccer && !showMusic && !showMinistry) {
+                        return null;
+                      }
+                      return (
+                        <div>
+                          <div className="w-full px-4 py-1.5 bg-[#64748B] text-white text-[12px] font-black uppercase tracking-wider text-center">
+                            Featured Paths
+                          </div>
+                          <div className="divide-y divide-[#E2E8F0] bg-white border-b border-[#E2E8F0]">
+                            {canShowSyndicate && (
+                              <button
+                                type="button"
+                                onClick={() => setSyndicateCompanyOpen(true)}
+                                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 text-left transition-colors"
+                              >
+                                <div className="flex items-start gap-3 min-w-0 flex-1">
+                                  <span className="text-[26px] w-8 text-center leading-none shrink-0 mt-0.5" aria-hidden="true">
+                                    🕶️
+                                  </span>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="text-[14.5px] font-extrabold text-[#B91C1C] leading-snug break-words">
+                                      {syndicate.founded ? syndicate.companyName : 'My Street Syndicate'}
+                                    </div>
+                                    <div className="text-[12px] text-[#64748B] leading-snug break-words">
+                                      {hustlerRank.tier > 0
+                                        ? `${hustlerRank.title} • Crimes ${counters.crimesCommittedCount}`
+                                        : `Street Hustler Tier • ${counters.crimesCommittedCount} crimes`}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="px-3 py-1.5 rounded-lg bg-[#B91C1C] text-white text-[11.5px] font-extrabold whitespace-nowrap shrink-0">
+                                  {syndicate.founded
+                                    ? 'Manage'
+                                    : syndicate.unlocked
+                                    ? 'Launch'
+                                    : `${counters.crimesCommittedCount}/5`}
+                                </span>
+                              </button>
+                            )}
+
+                            {canShowSoccer && (() => {
+                              const turnKey = getTurnKey(sim.age, sim.months);
+                              const tryOutDone = !soccer.active && sim.lastSoccerTryOutTurnKey === turnKey;
+                              return (
+                              <button
+                                type="button"
+                                disabled={tryOutDone}
+                                onClick={() => {
+                                  if (soccer.active) {
+                                    setSoccerCareerOpen(true);
+                                    return;
+                                  }
+                                  if (tryOutDone) return;
+                                  const sc = pickSoccerTryOutScenario(sim.lastSoccerScenarioId);
+                                  setSpecialPathModal({ mode: 'scenario', scenario: sc });
+                                }}
+                                className={`w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-white text-left transition-colors ${
+                                  tryOutDone ? 'opacity-60 cursor-not-allowed' : 'hover:bg-slate-50'
+                                }`}
+                              >
+                                <div className="flex items-start gap-3 min-w-0 flex-1">
+                                  <span className="text-[28px] w-9 text-center leading-none shrink-0 mt-0.5" aria-hidden="true">
+                                    ⚽
+                                  </span>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="text-[14.5px] font-extrabold text-[#0B5FA5] leading-snug break-words">
+                                      {soccer.active
+                                        ? `${soccer.clubName} (${soccer.position})`
+                                        : 'Soccer Star • Try Out for Team'}
+                                    </div>
+                                    <div className="text-[12px] text-[#64748B] leading-snug break-words">
+                                      {soccer.active
+                                        ? `${soccer.leagueName} • ${soccer.seasonGoals}G ${soccer.seasonAssists}A`
+                                        : tryOutDone
+                                        ? 'Try out completed this turn — tap + Age for next session.'
+                                        : marketplace.owned.soccer_star
+                                        ? 'Try out for Kaizer Chiefs, Orlando Pirates or Mamelodi Sundowns'
+                                        : `Trial Goal: Diski ${counters.soccerPlayedCount ?? 0}/10 • Goals ${counters.soccerGoalsCount}/15 • Train ${counters.trainingCount}/10`}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold whitespace-nowrap shrink-0 ${
+                                    tryOutDone
+                                      ? 'bg-slate-200 text-[#64748B]'
+                                      : 'bg-[#0B5FA5] text-white'
+                                  }`}
+                                >
+                                  {soccer.active ? `Rank ${soccer.rank}/8` : tryOutDone ? 'Done' : 'Try Out'}
+                                </span>
+                              </button>
+                              );
+                            })()}
+
+                            {showMusic && (() => {
+                              const turnKey = getTurnKey(sim.age, sim.months);
+                              const practiceDone = mus.lastPracticeTurnKey === turnKey;
+                              return (
+                              <div className="px-4 py-3.5 bg-white space-y-2">
+                                <div className="flex items-start gap-3">
+                                  <span className="text-[28px] w-9 text-center leading-none shrink-0 mt-0.5" aria-hidden="true">
+                                    🎤
+                                  </span>
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                      <span className="text-[14.5px] font-extrabold text-[#0B5FA5] leading-snug">
+                                        Music Hobby &amp; Record Deals
+                                      </span>
+                                      <span className="text-[11.5px] font-bold text-[#059669]">
+                                        {mus.signedLabel
+                                          ? `Signed: ${mus.signedLabel}`
+                                          : `${mus.followers.toLocaleString('en-ZA')} followers • ${mus.songs.length} songs`}
+                                      </span>
+                                    </div>
+                                    <div className="text-[12px] text-[#64748B] leading-snug break-words">
+                                      {mus.signedLabel
+                                        ? 'Official recording artist career active!'
+                                        : 'Release songs to grow your audience. Hit 10,000+ followers for a record deal.'}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap gap-2 pl-12">
+                                  <button
+                                    type="button"
+                                    disabled={practiceDone}
+                                    onClick={() => {
+                                      if (practiceDone) return;
+                                      setSpecialPathModal({ mode: 'music_pick' });
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg border text-[11.5px] font-bold ${
+                                      practiceDone
+                                        ? 'border-[#E2E8F0] bg-slate-100 text-[#94A3B8] cursor-not-allowed'
+                                        : 'border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-[#0B5FA5]'
+                                    }`}
+                                  >
+                                    {practiceDone
+                                      ? `✓ Practiced (${mus.practiceLevel}%)`
+                                      : `Practice (${mus.practiceLevel}%)`}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = releaseHobbySong(sim);
+                                      setSim(res.state);
+                                      saveStateImmediately(res.state);
+                                      setNotice(res.msg);
+                                      if (res.ok) soundFX.playSuccessChord();
+                                      else soundFX.playWarningTone();
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-[#0B5FA5] hover:bg-[#094C86] text-white text-[11.5px] font-extrabold"
+                                  >
+                                    Release Song (-R800)
+                                  </button>
+                                </div>
+                              </div>
+                              );
+                            })()}
+
+                            {showMinistry && (() => {
+                              const turnKey = getTurnKey(sim.age, sim.months);
+                              const volunteerDone = min.lastVolunteerTurnKey === turnKey;
+                              const youthDone = min.lastYouthTurnKey === turnKey;
+                              const growDone = min.lastGrowTurnKey === turnKey;
+                              return (
+                              <div className="px-4 py-3.5 bg-white space-y-2">
+                                <div className="flex items-start gap-3">
+                                  <span className="text-[28px] w-9 text-center leading-none shrink-0 mt-0.5" aria-hidden="true">
+                                    ⛪
+                                  </span>
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                      <span className="text-[14.5px] font-extrabold text-[#0B5FA5] leading-snug">
+                                        Ministry / Pastor Path
+                                      </span>
+                                      <span className="text-[11.5px] font-bold text-[#059669]">
+                                        {min.stage === 'pastor'
+                                          ? `Pastor • ${min.congregationSize} members`
+                                          : `Faith ${min.faith}% • ${min.congregationSize} members`}
+                                      </span>
+                                    </div>
+                                    <div className="text-[12px] text-[#64748B] leading-snug">
+                                      Serve your community, lead youth groups, or run for public office.
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap gap-2 pl-12">
+                                  {min.stage !== 'pastor' ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={volunteerDone}
+                                        onClick={() => {
+                                          if (volunteerDone) return;
+                                          const sc = pickMinistryScenario('volunteer', min.lastScenarioId);
+                                          setSpecialPathModal({
+                                            mode: 'scenario',
+                                            scenario: sc,
+                                            action: 'volunteer',
+                                          });
+                                        }}
+                                        className={`px-3 py-1.5 rounded-lg border text-[11.5px] font-bold ${
+                                          volunteerDone
+                                            ? 'border-[#E2E8F0] bg-slate-100 text-[#94A3B8] cursor-not-allowed'
+                                            : 'border-[#CBD5E1] bg-slate-50 hover:bg-slate-100 text-[#0B5FA5]'
+                                        }`}
+                                      >
+                                        {volunteerDone ? '✓ Volunteered' : 'Church Volunteer'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={youthDone}
+                                        onClick={() => {
+                                          if (youthDone) return;
+                                          const sc = pickMinistryScenario('lead_youth', min.lastScenarioId);
+                                          setSpecialPathModal({
+                                            mode: 'scenario',
+                                            scenario: sc,
+                                            action: 'lead_youth',
+                                          });
+                                        }}
+                                        className={`px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold ${
+                                          youthDone
+                                            ? 'bg-slate-100 border border-[#E2E8F0] text-[#94A3B8] cursor-not-allowed'
+                                            : 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                                        }`}
+                                      >
+                                        {youthDone ? '✓ Led Youth' : 'Lead Youth Group'}
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={growDone}
+                                      onClick={() => {
+                                        if (growDone) return;
+                                        const sc = pickMinistryScenario('grow_church', min.lastScenarioId);
+                                        setSpecialPathModal({
+                                          mode: 'scenario',
+                                          scenario: sc,
+                                          action: 'grow_church',
+                                        });
+                                      }}
+                                      className={`px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold ${
+                                        growDone
+                                          ? 'bg-slate-100 border border-[#E2E8F0] text-[#94A3B8] cursor-not-allowed'
+                                          : 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                                      }`}
+                                    >
+                                      {growDone ? '✓ Done This Turn' : 'Grow Congregation & Offerings'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setPoliticsOpen(true)}
+                                    className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#0A1931] text-[11.5px] font-bold"
+                                  >
+                                    🏛️ Politics
+                                  </button>
+                                </div>
+                              </div>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Sector Groups — White list rows with centered grey section bar */}
                     {(jobSectorFilter === 'ALL'
                       ? jobGroups
                       : [
                           {
-                            id: jobSectorFilter === 'Criminal' ? ('danger' as const) : ('normal' as const),
+                            id:
+                              jobSectorFilter === 'Criminal'
+                                ? ('danger' as const)
+                                : ('normal' as const),
                             title: `${jobSectorFilter} Sector`,
                             subtitle: 'Degree jobs are in Phone > Job Search',
                             items: marketJobs.filter((j) => j.sector === jobSectorFilter),
@@ -4499,139 +4762,347 @@ export default function App() {
                     ).map((group) => {
                       const isDangerGroup = group.id === 'danger';
                       return (
-                        <div
-                          key={group.title}
-                          className={`py-3 space-y-2 ${
-                            isDangerGroup
-                              ? 'my-2 px-3 rounded-2xl bg-[#2A0B0E]/85 border border-red-500/40 text-red-50'
-                              : ''
-                          }`}
-                        >
-                          <div>
-                            <h4 className={`text-xs font-bold ${isDangerGroup ? 'text-red-300' : ''}`}>
-                              {group.title} ({group.items.length})
-                            </h4>
-                            <p className={`text-[11px] ${isDangerGroup ? 'text-red-200/75' : mutedText}`}>
-                              {group.subtitle}
-                            </p>
+                        <div key={group.title}>
+                          <div className="w-full px-4 py-1.5 bg-[#64748B] text-white text-[12px] font-black uppercase tracking-wider text-center">
+                            {group.title} ({group.items.length})
                           </div>
-                          <div
-                            className={`divide-y ${
-                              isDangerGroup
-                                ? 'divide-red-400/20'
-                                : 'divide-black/10'
-                            }`}
-                          >
+                          <div className="divide-y divide-[#E2E8F0] bg-white border-b border-[#E2E8F0]">
                             {group.items.map((job) => {
-                              const unlockedPackId = isJobPackOwnedForJobId(marketplace, job.id, job.sector);
-                              const hasGrad = !sim.schoolDroppedOut && (sim.matricTier !== 'NONE' || sim.age >= 18);
+                              const isRefJob = job.id === 'soccer_ref';
+                              const refElig = isRefJob ? evaluateRefereeEligibility(sim) : null;
+                              const unlockedPackId = isJobPackOwnedForJobId(
+                                marketplace,
+                                job.id,
+                                job.sector
+                              );
+                              const hasGrad =
+                                !sim.schoolDroppedOut &&
+                                (sim.matricTier !== 'NONE' || sim.age >= 18);
                               const avail = getJobAvailability(job, sim.age, hasGrad);
-                              const packUnlocked = Boolean(unlockedPackId && marketplace.owned[unlockedPackId]);
+                              const packUnlocked = Boolean(
+                                unlockedPackId && marketplace.owned[unlockedPackId]
+                              );
                               const gate = checkJobGate(sim, job);
                               const isCurrent = sim.job?.id === job.id;
-                              const gateAgeLocked = !isCurrent && !packUnlocked && (gate.state === 'locked_age' || !avail.unlocked);
-                              const gateNeedsStudy = !isCurrent && !packUnlocked && !gateAgeLocked && gate.state === 'needs_study';
-                              const gateReadyExam = !isCurrent && !packUnlocked && !gateAgeLocked && gate.state === 'ready_exam';
-                              const gateBlocked = gateAgeLocked || gateNeedsStudy || gateReadyExam;
-                              const effectiveUnlockAge = Math.max(gate.unlockAge, avail.unlocked ? 0 : 18);
-                              const eligible =
-                                !gateBlocked &&
-                                (avail.unlocked || packUnlocked) &&
-                                (isJobEligible(sim, job) || packUnlocked);
-                              const courseDef = job.requiredCourseId ? getCourseById(job.requiredCourseId) : undefined;
-                              const actionText = isCurrent
+
+                              // Distinguish Diploma lock from Age lock so older players never see "Age 18"
+                              const isDiplomaLock =
+                                !isRefJob &&
+                                !isCurrent &&
+                                !packUnlocked &&
+                                !avail.unlocked &&
+                                avail.label === '🔒 Diploma';
+                              const rawUnlockAge = Math.max(
+                                gate.unlockAge ?? 0,
+                                job.minAge ?? 0,
+                                !avail.unlocked && avail.label !== '🔒 Diploma' ? 18 : 0
+                              );
+                              const gateAgeLocked =
+                                !isRefJob &&
+                                !isCurrent &&
+                                !packUnlocked &&
+                                !isDiplomaLock &&
+                                rawUnlockAge > sim.age &&
+                                (gate.state === 'locked_age' || !avail.unlocked);
+                              const gateNeedsStudy =
+                                !isRefJob &&
+                                !isCurrent &&
+                                !packUnlocked &&
+                                !gateAgeLocked &&
+                                !isDiplomaLock &&
+                                gate.state === 'needs_study';
+                              const gateReadyExam =
+                                !isRefJob &&
+                                !isCurrent &&
+                                !packUnlocked &&
+                                !gateAgeLocked &&
+                                !isDiplomaLock &&
+                                gate.state === 'ready_exam';
+                              const gateBlocked =
+                                gateAgeLocked || isDiplomaLock || gateNeedsStudy || gateReadyExam;
+
+                              const eligible = isRefJob
+                                ? Boolean(refElig?.eligible)
+                                : !gateBlocked &&
+                                  (avail.unlocked || packUnlocked) &&
+                                  (isJobEligible(sim, job) || packUnlocked);
+
+                              const courseDef = job.requiredCourseId
+                                ? getCourseById(job.requiredCourseId)
+                                : undefined;
+
+                              // Build exact, non-contradictory lock reasons
+                              const lockReasons: string[] = [];
+                              if (!isCurrent && !packUnlocked) {
+                                if (isRefJob && refElig && !refElig.eligible) {
+                                  lockReasons.push(...refElig.reasons);
+                                } else if (!isRefJob) {
+                                  if (gateAgeLocked) {
+                                    lockReasons.push(`Locked - Age ${rawUnlockAge}`);
+                                  } else if (isDiplomaLock) {
+                                    lockReasons.push('Need Grade 12 Diploma');
+                                  } else if (gateNeedsStudy || gateReadyExam) {
+                                    lockReasons.push(gate.statusText.replace(/^🔒\s*/, ''));
+                                  } else if (!eligible) {
+                                    if (sim.prison?.inPrison) {
+                                      lockReasons.push('Unavailable in prison');
+                                    }
+                                    if (job.maxAge && sim.age > job.maxAge) {
+                                      lockReasons.push(`Max age ${job.maxAge}`);
+                                    }
+                                    if (
+                                      job.cleanRecordRequired &&
+                                      sim.hasCriminalRecord
+                                    ) {
+                                      lockReasons.push('Clean Record required');
+                                    }
+                                    if (
+                                      job.requiredSmarts &&
+                                      sim.stats.smarts < job.requiredSmarts
+                                    ) {
+                                      lockReasons.push(
+                                        `Smarts ${sim.stats.smarts}% (need ${job.requiredSmarts}%)`
+                                      );
+                                    }
+                                    if (
+                                      job.requiredLooks &&
+                                      sim.stats.looks < job.requiredLooks
+                                    ) {
+                                      lockReasons.push(
+                                        `Looks ${sim.stats.looks}% (need ${job.requiredLooks}%)`
+                                      );
+                                    }
+                                    if (
+                                      job.requiredStreetCred &&
+                                      (sim.streetCred ?? 10) < job.requiredStreetCred
+                                    ) {
+                                      lockReasons.push(
+                                        `Street Cred ${sim.streetCred ?? 10} (need ${job.requiredStreetCred})`
+                                      );
+                                    }
+                                    const heldQuals = new Set(sim.completedQualifications ?? []);
+                                    const heldCourses = new Set(sim.completedCourses ?? []);
+                                    if (job.requiredQualIds && job.requiredQualIds.length > 0) {
+                                      const hasAnyQual = job.requiredQualIds.some((qid) =>
+                                        heldQuals.has(qid)
+                                      );
+                                      if (!hasAnyQual) {
+                                        const qNames = job.requiredQualIds
+                                          .map((qid) => getQualificationById(qid)?.name ?? qid)
+                                          .join(' or ');
+                                        lockReasons.push(`Need ${qNames}`);
+                                      }
+                                    } else if (
+                                      job.requiredCourseId &&
+                                      !heldCourses.has(job.requiredCourseId)
+                                    ) {
+                                      lockReasons.push(
+                                        `Need ${courseDef?.name ?? 'Required Course'}`
+                                      );
+                                    }
+                                    const matricRank: Record<string, number> = {
+                                      NONE: 0,
+                                      FAILED: 1,
+                                      DIPLOMA: 2,
+                                      BACHELOR: 3,
+                                    };
+                                    if (
+                                      job.requiredMatric === 'DIPLOMA' ||
+                                      job.requiredMatric === 'BACHELOR'
+                                    ) {
+                                      if (
+                                        (matricRank[sim.matricTier] ?? 0) <
+                                        (matricRank[job.requiredMatric] ?? 0)
+                                      ) {
+                                        lockReasons.push(
+                                          `Need Matric (${job.requiredMatric})`
+                                        );
+                                      }
+                                    } else if (
+                                      job.requiredMatric === 'SPECIAL' &&
+                                      !(job.sector === 'Sport' && sim.scoutedForPro) &&
+                                      sim.stats.looks < 70 &&
+                                      sim.stats.smarts < 70
+                                    ) {
+                                      lockReasons.push('Need Looks or Smarts 70%+');
+                                    }
+                                    if (lockReasons.length === 0) {
+                                      lockReasons.push('Requirements not met');
+                                    }
+                                  }
+                                }
+                              }
+
+                              const isLockedRow = !isCurrent && !eligible;
+                              const isJobDanger =
+                                isDangerGroup || job.sector === 'Criminal';
+                              const actionText = isRefJob
+                                ? isCurrent
+                                  ? 'Open Hub'
+                                  : refElig?.eligible
+                                  ? 'Apply'
+                                  : 'Locked'
+                                : isCurrent
                                 ? 'Active'
                                 : gateAgeLocked
-                                ? `🔒 Age ${effectiveUnlockAge}`
+                                ? `Age ${rawUnlockAge}`
                                 : gateReadyExam
                                 ? 'Exam'
                                 : gateNeedsStudy
                                 ? gate.experienceYearsShort && gate.progressPct >= 100
                                   ? 'Locked'
                                   : 'Study'
-                                : !eligible
+                                : isDiplomaLock || !eligible
                                 ? 'Locked'
+                                : job.id === 'street_hustler_boss'
+                                ? 'Own Boss'
                                 : isDangerousJob(job)
                                 ? 'Test'
                                 : isSpecialJob(job)
                                 ? 'Trial'
-                                : 'Interview';
+                                : 'Apply';
+
                               const statusLine = isCurrent
-                                ? '⭐ Current Job'
-                                : gateAgeLocked
-                                ? `🔒 Locked - Age ${effectiveUnlockAge}`
-                                : gateNeedsStudy || gateReadyExam
-                                ? gate.statusText
-                                : '✅ Qualified - Apply';
+                                ? isRefJob
+                                  ? '⭐ Active Referee · Tap Open Hub'
+                                  : '⭐ Current Job'
+                                : isLockedRow
+                                ? `🔒 ${lockReasons.join(' • ')}`
+                                : isRefJob
+                                ? `✅ Qualified · Course ${formatRand(REFEREE_COURSE_COST)}`
+                                : '✅ Qualified';
+
+                              const isBtnInteractive = isRefJob
+                                ? Boolean(sim.alive)
+                                : Boolean(sim.alive) &&
+                                  !isCurrent &&
+                                  (eligible || gateAgeLocked || gateNeedsStudy || gateReadyExam);
+
                               return (
                                 <div
                                   key={job.id}
-                                  className={`py-2.5 px-1 flex items-center justify-between gap-3 ${
-                                    gateAgeLocked
-                                      ? 'bg-[#F3F4F6] text-[#9CA3AF]'
-                                      : gateNeedsStudy || !eligible
-                                      ? 'opacity-65'
-                                      : ''
-                                  }`}
+                                  className="px-4 py-3.5 flex items-start justify-between gap-3 bg-white"
                                 >
-                                  <div className={`min-w-0 ${gateAgeLocked ? 'grayscale' : ''}`}>
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="text-sm font-semibold">
-                                        {isStorylineCareerJob(job.id) ? '🎬 ' : ''}
-                                        {job.title}
-                                      </span>
-                                      {isStorylineCareerJob(job.id) && (
-                                        <span className="rounded-full bg-[#FF2D78]/20 border border-[#FF2D78]/45 px-2 py-0.2 text-[10px] font-black text-pink-200">
-                                          🎬 Storyline Life
+                                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                                    <span
+                                      className="text-[28px] w-9 text-center leading-none shrink-0 mt-0.5"
+                                      aria-hidden="true"
+                                    >
+                                      {getJobEmoji(job.id, job.sector)}
+                                    </span>
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                        <span
+                                          className={`text-[14.5px] font-extrabold leading-snug break-words ${
+                                            isJobDanger
+                                              ? 'text-[#B91C1C]'
+                                              : 'text-[#0B5FA5]'
+                                          }`}
+                                        >
+                                          {job.title}
                                         </span>
-                                      )}
-                                      <span className={`text-xs font-mono font-bold tabular-nums ${gateAgeLocked ? 'text-[#9CA3AF]' : moneyGreen}`}>
-                                        {job.salaryRangeLabel ?? `${formatRand(job.monthlySalary)}/mo`}
-                                      </span>
-                                      <span className={`text-[11px] font-mono ${isDangerGroup ? 'text-red-200/70' : mutedText}`}>
-                                        · {job.hoursPerWeek}h/wk
-                                      </span>
-                                    </div>
-                                    <div className={`text-xs truncate ${isDangerGroup ? 'text-red-200/75' : mutedText}`}>
-                                      {job.workplace}
-                                    </div>
-                                    <div className={`text-[10.5px] font-semibold pt-0.5 ${isDangerGroup ? 'text-red-100/90' : gateAgeLocked ? 'text-[#6B7280]' : gateReadyExam ? 'text-[#1D4ED8]' : gateNeedsStudy ? 'text-[#B45309]' : 'text-[#059669]'}`}>
-                                      {statusLine}
-                                    </div>
-                                    {(courseDef ||
-                                      (job.requiredQualIds && job.requiredQualIds.length > 0) ||
-                                      job.cleanRecordRequired ||
-                                      job.requiredSmarts ||
-                                      job.requiredLooks) && (
-                                      <div className={`text-[10.5px] flex flex-wrap gap-2 pt-0.5 ${isDangerGroup ? 'text-red-200/75' : mutedText}`}>
-                                        {job.requiredQualIds && job.requiredQualIds.length > 0 && (
-                                          <span>
-                                            🎓{' '}
-                                            {job.requiredQualIds
-                                              .map((qid) => getQualificationById(qid)?.name ?? qid)
-                                              .join(' or ')}
-                                          </span>
-                                        )}
-                                        {courseDef && !(job.requiredQualIds && job.requiredQualIds.length > 0) && (
-                                          <span>🎓 {courseDef.name}</span>
-                                        )}
-                                        {job.cleanRecordRequired && <span>🧹 Clean Record</span>}
-                                        {job.requiredSmarts && <span>🧠 {job.requiredSmarts}% Smarts</span>}
-                                        {job.requiredLooks && <span>✨ {job.requiredLooks}% Looks</span>}
+                                        <span className="text-[12px] font-bold text-[#059669] tabular-nums whitespace-nowrap">
+                                          {job.salaryRangeLabel ??
+                                            `${formatRand(job.monthlySalary)}/mo`}
+                                        </span>
                                       </div>
-                                    )}
+                                      <div className="text-[12px] text-[#64748B] leading-snug break-words">
+                                        {job.workplace} • {job.hoursPerWeek}h/week
+                                      </div>
+                                      <div
+                                        className={`text-[11.5px] font-semibold leading-snug break-words pt-0.5 ${
+                                          isCurrent
+                                            ? 'text-[#0B5FA5]'
+                                            : isLockedRow
+                                            ? gateReadyExam
+                                              ? 'text-[#1D4ED8]'
+                                              : gateNeedsStudy
+                                              ? 'text-[#B45309]'
+                                              : 'text-[#64748B]'
+                                            : 'text-[#059669]'
+                                        }`}
+                                      >
+                                        {statusLine}
+                                      </div>
+                                      {!isLockedRow &&
+                                        (courseDef ||
+                                          (job.requiredQualIds &&
+                                            job.requiredQualIds.length > 0) ||
+                                          job.cleanRecordRequired ||
+                                          job.requiredSmarts ||
+                                          job.requiredLooks) && (
+                                          <div className="text-[11px] text-[#64748B] flex flex-wrap gap-x-2 gap-y-0.5 pt-0.5">
+                                            {job.requiredQualIds &&
+                                              job.requiredQualIds.length > 0 && (
+                                                <span>
+                                                  🎓{' '}
+                                                  {job.requiredQualIds
+                                                    .map(
+                                                      (qid) =>
+                                                        getQualificationById(qid)?.name ?? qid
+                                                    )
+                                                    .join(' or ')}
+                                                </span>
+                                              )}
+                                            {courseDef &&
+                                              !(
+                                                job.requiredQualIds &&
+                                                job.requiredQualIds.length > 0
+                                              ) && <span>🎓 {courseDef.name}</span>}
+                                            {job.cleanRecordRequired && (
+                                              <span>Clean Record</span>
+                                            )}
+                                            {job.requiredSmarts && (
+                                              <span>Smarts {job.requiredSmarts}%</span>
+                                            )}
+                                            {job.requiredLooks && (
+                                              <span>Looks {job.requiredLooks}%</span>
+                                            )}
+                                          </div>
+                                        )}
+                                    </div>
                                   </div>
 
                                   <button
                                     type="button"
-                                    disabled={isCurrent || !sim.alive || (!gateBlocked && !eligible)}
+                                    disabled={!isBtnInteractive}
                                     onClick={() => {
+                                      if (isRefJob) {
+                                        if (isCurrent) {
+                                          setRefereeHubOpen(true);
+                                          return;
+                                        }
+                                        if (sim.job) {
+                                          setRefLockReasons([
+                                            'Quit your current job first before applying to be a Football Referee.',
+                                          ]);
+                                          soundFX.playWarningTone();
+                                          return;
+                                        }
+                                        const check = evaluateRefereeEligibility(sim);
+                                        if (!check.eligible) {
+                                          setRefLockReasons(check.reasons);
+                                          soundFX.playWarningTone();
+                                          return;
+                                        }
+                                        const res = applyForRefereeCareer(sim);
+                                        if (!res.ok) {
+                                          setRefLockReasons(check.reasons);
+                                          soundFX.playWarningTone();
+                                          return;
+                                        }
+                                        setSim(res.state);
+                                        saveStateImmediately(res.state);
+                                        soundFX.playCashSound();
+                                        setRefWelcomePopup(res.msg);
+                                        return;
+                                      }
                                       if (gateAgeLocked) {
                                         soundFX.playWarningTone();
                                         setLockedJobPopup({
                                           title: job.title,
-                                          reason: `🔒 Unlocks at Age ${effectiveUnlockAge}. You are Age ${sim.age}.`,
-                                          unlockAge: effectiveUnlockAge,
+                                          reason: `🔒 Unlocks at Age ${rawUnlockAge}. You are Age ${sim.age}.`,
+                                          unlockAge: rawUnlockAge,
                                           field: null,
                                         });
                                         return;
@@ -4662,7 +5133,9 @@ export default function App() {
                                         return;
                                       }
                                       if (sim.job) {
-                                        setNotice('Quit your current job first before applying for another!');
+                                        setNotice(
+                                          'Quit your current job first before applying for another!'
+                                        );
                                         soundFX.playWarningTone();
                                         return;
                                       }
@@ -4685,15 +5158,21 @@ export default function App() {
                                         )
                                       );
                                     }}
-                                    className={`min-h-[38px] px-3 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-                                      isCurrent || (!gateBlocked && !eligible)
-                                        ? `border ${borderHairline} opacity-45 cursor-not-allowed`
-                                        : isDangerGroup
-                                        ? 'border border-red-400/50 text-red-100 hover:bg-red-500 hover:text-white'
-                                        : subtleBtn
-                                    }`}
+                                    className={`mt-0.5 shrink-0 px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold whitespace-nowrap transition-colors ${
+                                      isCurrent
+                                        ? isRefJob
+                                          ? 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                                          : 'bg-emerald-50 text-[#059669] border border-emerald-200 cursor-default'
+                                        : isLockedRow
+                                        ? gateNeedsStudy || gateReadyExam || gateAgeLocked
+                                          ? 'bg-slate-100 hover:bg-slate-200 text-[#0B5FA5] border border-[#CBD5E1]'
+                                          : 'bg-slate-100 text-[#64748B] border border-[#CBD5E1]'
+                                        : isJobDanger
+                                        ? 'bg-[#B91C1C] hover:bg-[#991B1B] text-white'
+                                        : 'bg-[#0B5FA5] hover:bg-[#094C86] text-white'
+                                    } ${!isBtnInteractive ? 'cursor-not-allowed' : ''}`}
                                   >
-                                    {job.id === 'street_hustler_boss' && !isCurrent && !gateBlocked ? 'Own Boss' : actionText}
+                                    {actionText}
                                   </button>
                                 </div>
                               );
@@ -4702,22 +5181,28 @@ export default function App() {
                         </div>
                       );
                     })}
-                    {/* Moved from Job Detail to bottom of Occupation List */}
-                    <div className="divide-y divide-[#E5E7EB] border-t border-[#E5E7EB] mt-2">
+
+                    {/* Footer list links */}
+                    <div className="divide-y divide-[#E2E8F0] bg-white border-b border-[#E2E8F0]">
                       <button
                         type="button"
                         onClick={() => setScriptwriterModal('career_history')}
-                        className="w-full min-h-[48px] px-2 flex items-center justify-between text-left bg-white hover:bg-slate-50"
+                        className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left bg-white hover:bg-slate-50"
                       >
-                        <div>
-                          <div className="text-[13.5px] font-bold text-[#000000]">
-                            🗂️ Career History ({sim.careerHistory?.length ?? 0})
-                          </div>
-                          <div className="text-[11.5px] text-slate-500">
-                            View past roles &amp; peak salaries
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-[24px] w-8 text-center shrink-0" aria-hidden="true">
+                            🗂️
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[14.5px] font-extrabold text-[#0B5FA5]">
+                              Career History ({sim.careerHistory?.length ?? 0})
+                            </div>
+                            <div className="text-[12px] text-[#64748B]">
+                              View past roles &amp; peak salaries
+                            </div>
                           </div>
                         </div>
-                        <span className="text-slate-400 font-bold">&rsaquo;</span>
+                        <span className="text-[#94A3B8] text-lg font-bold shrink-0">&rsaquo;</span>
                       </button>
                       {sim.age >= 18 && !sim.prison?.inPrison && (
                         <button
@@ -4726,24 +5211,32 @@ export default function App() {
                             if (sim.isStudying || hasComputer(sim)) setComputerOpen(true);
                             else setDeviceRequiredKind('computer');
                           }}
-                          className="w-full min-h-[48px] px-2 flex items-center justify-between text-left bg-white hover:bg-slate-50"
+                          className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left bg-white hover:bg-slate-50"
                         >
-                          <div>
-                            <div className="text-[13.5px] font-bold text-[#000000]">
-                              💻 {hasComputer(sim) ? 'Open Computer for Uni & TVET' : 'Computer Required for Uni & Jobs'}
-                            </div>
-                            <div className="text-[11.5px] text-slate-500">
-                              {hasComputer(sim)
-                                ? 'Apply for degrees, bursaries & jobs inside your PC'
-                                : 'Buy a macOS or Windows computer to apply'}
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="text-[24px] w-8 text-center shrink-0" aria-hidden="true">
+                              💻
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[14.5px] font-extrabold text-[#0B5FA5]">
+                                {hasComputer(sim)
+                                  ? 'Open Computer for Uni & TVET'
+                                  : 'Computer Required for Uni & Jobs'}
+                              </div>
+                              <div className="text-[12px] text-[#64748B]">
+                                {hasComputer(sim)
+                                  ? 'Apply for degrees, bursaries & jobs inside your PC'
+                                  : 'Buy a macOS or Windows computer to apply'}
+                              </div>
                             </div>
                           </div>
-                          <span className="text-slate-400 font-bold">&rsaquo;</span>
+                          <span className="text-[#94A3B8] text-lg font-bold shrink-0">&rsaquo;</span>
                         </button>
                       )}
                     </div>
-                  </>
-                )}
+                  </div>
+                  );
+                })()}
               </div>
             )}
           </main>
@@ -5041,6 +5534,18 @@ export default function App() {
               setLivingSocietyConfig({ category, targetContactId: personId });
             }}
             onOpenFamilyLife={() => setFamilyLifeOpen(true)}
+            onCommunityAction={(personId, action) => {
+              const res = interactWithCommunityPerson(sim, personId, action);
+              if (!res.ok) {
+                setNotice(res.msg);
+                soundFX.playWarningTone();
+                return;
+              }
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              setNotice(res.msg);
+              soundFX.playCashSound();
+            }}
             onClose={() => setActiveTab('LOG')}
           />
           </>
@@ -5205,9 +5710,11 @@ export default function App() {
                       setPrisonOpen(false);
                       closeAllModals(false);
                       if (sectionId === 'work') {
-                        if (sim.job) setWorkplaceOpen(true);
+                        if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+                        else if (sim.job) setWorkplaceOpen(true);
                         else {
                           setShowOtherJobs(true);
+                          setJobPageSubView('CATEGORIES');
                           setActiveTab('JOB');
                         }
                       } else if (sectionId === 'school') {
@@ -5267,6 +5774,7 @@ export default function App() {
               if (!sim.prison?.inPrison && ((sim.age <= 18 && !sim.schoolDroppedOut) || Boolean(sim.collegeState))) {
                 setActiveTab((t) => (t === 'SCHOOL' ? 'LOG' : 'SCHOOL'));
               } else {
+                setJobPageSubView('HUB');
                 setActiveTab((t) => (t === 'JOB' ? 'LOG' : 'JOB'));
               }
             }}
@@ -5667,11 +6175,14 @@ export default function App() {
                   disabled={!sim.alive || Boolean(sim.prison?.inPrison)}
                   onClick={() => {
                     setMenuOpen(false);
-                    setWorkplaceOpen(true);
+                    if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+                    else setWorkplaceOpen(true);
                   }}
                   className="w-full rounded-xl bg-white/[0.06] hover:bg-white/15 px-3.5 py-2.5 text-left disabled:opacity-40"
                 >
-                  🏢 Workplace (Payslip / UIF / GEPF / Tax)
+                  {sim.job?.id === 'soccer_ref'
+                    ? '🏁 Referee Hub (Matches / Rating / Season)'
+                    : '🏢 Workplace (Payslip / UIF / GEPF / Tax)'}
                 </button>
               )}
               <button
@@ -6069,6 +6580,18 @@ export default function App() {
           onOpenFamilyLife={() => {
             setPeopleOpen(false);
             setFamilyLifeOpen(true);
+          }}
+          onCommunityAction={(personId, action) => {
+            const res = interactWithCommunityPerson(sim, personId, action);
+            if (!res.ok) {
+              setNotice(res.msg);
+              soundFX.playWarningTone();
+              return;
+            }
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(res.msg);
+            soundFX.playCashSound();
           }}
           onClose={() => setPeopleOpen(false)}
         />
@@ -6491,7 +7014,10 @@ export default function App() {
             } else if (id === 'education') {
               if (sim.isStudying || hasComputer(sim)) setEducationOpen(true);
               else setNotice('💻 Buy a computer in the Gadget Store to apply for university/courses.');
-            } else if (id === 'workplace') setWorkplaceOpen(true);
+            } else if (id === 'workplace') {
+              if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+              else setWorkplaceOpen(true);
+            }
             else if (id === 'assets') setActiveTab('ASSETS');
             else if (id === 'politics') setPoliticsOpen(true);
             else if (id === 'achievements') setAchievementsOpen(true);
@@ -7773,6 +8299,7 @@ export default function App() {
             setOccupationHubMode(null);
             setJobSectorFilter(sector);
             setShowOtherJobs(true);
+            setJobPageSubView('CATEGORY_JOBS');
             setActiveTab('JOB');
           }}
           onPostFreelanceAd={(gig: FreelanceGigDef, hourlyRate: number) => {
@@ -7781,17 +8308,6 @@ export default function App() {
             saveStateImmediately(res.state);
             soundFX.playSuccessChord();
             return { msg: res.msg };
-          }}
-          onUseRecruiter={() => {
-            const res = useJobRecruiter(sim);
-            if (!res.ok) {
-              soundFX.playWarningTone();
-              return { ok: false, msg: res.msg };
-            }
-            setSim(res.state);
-            saveStateImmediately(res.state);
-            soundFX.playSuccessChord();
-            return { ok: true, msg: res.msg };
           }}
           onOpenEducation={() => {
             setOccupationHubMode(null);
@@ -7804,7 +8320,8 @@ export default function App() {
           }}
           onOpenWorkplace={() => {
             setOccupationHubMode(null);
-            setWorkplaceOpen(true);
+            if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+            else setWorkplaceOpen(true);
           }}
           onGateBlocked={(opts) => {
             soundFX.playWarningTone();
@@ -7982,7 +8499,8 @@ export default function App() {
           }}
           onOpenWorkplace={() => {
             setComputerOpen(false);
-            if (sim.job) setWorkplaceOpen(true);
+            if (sim.job?.id === 'soccer_ref') setRefereeHubOpen(true);
+            else if (sim.job) setWorkplaceOpen(true);
             else {
               setShowOtherJobs(true);
               setActiveTab('JOB');
@@ -8007,7 +8525,7 @@ export default function App() {
         />
       )}
 
-      {workplaceOpen && sim.alive && sim.job && (
+      {workplaceOpen && sim.alive && sim.job && sim.job.id !== 'soccer_ref' && (
         <WorkplaceHubModal
           sim={sim}
           initialTab={lastWorkplaceTab}
@@ -8035,6 +8553,101 @@ export default function App() {
             setWorkplaceOpen(false);
             setActiveTab('LOG');
           }}
+        />
+      )}
+
+      {refereeHubOpen && sim.alive && sim.job?.id === 'soccer_ref' && (
+        <RefereeHubModal
+          sim={sim}
+          onUpdateSim={(next, noticeMsg) => {
+            setSim(next);
+            saveStateImmediately(next);
+            if (noticeMsg) setNotice(noticeMsg);
+            soundFX.playSuccessChord();
+          }}
+          onReturnToLog={() => {
+            setRefereeHubOpen(false);
+            setActiveTab('LOG');
+          }}
+          onClose={() => {
+            setRefereeHubOpen(false);
+            setActiveTab('LOG');
+          }}
+        />
+      )}
+
+      {refLockReasons && sim.alive && (
+        <EventCardModal
+          emoji="🔒"
+          category="SPORTS CAREERS · LOCKED"
+          theme="danger"
+          title="Cannot Apply for Referee"
+          story={refLockReasons.join(' ')}
+          choices={[
+            {
+              id: 'ok',
+              label: 'Got It',
+              subtitle: `Requirements: Age 18–45 · Health 60+ · Fitness 50+ · Smarts 40+ · Clean Record · ${formatRand(REFEREE_COURSE_COST)}`,
+            },
+          ]}
+          onChoose={() => setRefLockReasons(null)}
+          onClose={() => setRefLockReasons(null)}
+        />
+      )}
+
+      {refWelcomePopup && sim.alive && (
+        <EventCardModal
+          emoji="🏁"
+          category="SPORTS CAREERS · APPOINTED"
+          theme="work"
+          title="You Earned Your Whistle!"
+          story={refWelcomePopup}
+          choices={[
+            {
+              id: 'open_hub',
+              label: 'Open Referee Hub',
+              subtitle: 'Pick your first SAFA Regional League match (R350/match)',
+            },
+            {
+              id: 'to_log',
+              label: 'Return to Life Log',
+              subtitle: 'Tap Work pill anytime to open Referee Hub',
+            },
+          ]}
+          onChoose={(choiceId) => {
+            setRefWelcomePopup(null);
+            if (choiceId === 'open_hub') {
+              setRefereeHubOpen(true);
+            } else {
+              setActiveTab('LOG');
+            }
+          }}
+        />
+      )}
+
+      {activeCommunityEncounter && sim.alive && (
+        <EventCardModal
+          emoji={activeCommunityEncounter.emoji}
+          category={activeCommunityEncounter.category}
+          theme="family"
+          title={activeCommunityEncounter.title}
+          story={activeCommunityEncounter.story}
+          choices={buildCommunityCardChoices(activeCommunityEncounter)}
+          onChoose={(choiceId) => {
+            const enc = activeCommunityEncounter;
+            setActiveCommunityEncounter(null);
+            const res = applyCommunityEncounterChoice(sim, enc, choiceId);
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            setNotice(
+              res.addedPerson
+                ? `${res.outcomeText} (${res.addedPerson.name} added to Community!)`
+                : res.outcomeText
+            );
+            setActiveTab('LOG');
+            scrollLogToBottom(true);
+          }}
+          onClose={() => setActiveCommunityEncounter(null)}
         />
       )}
 
@@ -8779,6 +9392,169 @@ export default function App() {
             else soundFX.playCashSound();
           }}
           onClose={() => setSyndicateCompanyOpen(false)}
+        />
+      )}
+
+      {specialPathModal && sim.alive && (
+        <SpecialPathSceneModal
+          modalState={specialPathModal}
+          onPickMusicDiscipline={(discipline) => {
+            const sc = pickMusicPracticeScenario(
+              discipline,
+              sim.musicHobby?.lastPracticeScenarioId
+            );
+            setSpecialPathModal({ mode: 'scenario', scenario: sc });
+          }}
+          onChooseScenarioOption={(scenario, choice, action) => {
+            const turnKey = getTurnKey(sim.age, sim.months);
+            if (scenario.kind === 'music_practice') {
+              const res = applyMusicPracticeOutcome(sim, {
+                turnKey,
+                scenarioId: scenario.id,
+                scenarioTitle: scenario.title,
+                outcomeText: choice.outcomeText,
+                skillDelta: choice.skillDelta ?? 0,
+                happinessDelta: choice.happinessDelta ?? 0,
+                followersDelta: choice.followersDelta,
+                moneyDelta: choice.moneyDelta,
+                viralChance: choice.viralChance,
+                quality: choice.quality,
+              });
+              setSim(res.state);
+              saveStateImmediately(res.state);
+              if (choice.quality === 'great') soundFX.playSuccessChord();
+              else if (choice.quality === 'bad') soundFX.playWarningTone();
+              setSpecialPathModal({
+                mode: 'result',
+                emoji: choice.quality === 'great' ? '🔥' : choice.quality === 'bad' ? '😬' : '🎵',
+                category: scenario.category,
+                title:
+                  choice.quality === 'great'
+                    ? res.wentViral
+                      ? 'Mini-Viral Session!'
+                      : 'Session Nailed!'
+                    : choice.quality === 'bad'
+                    ? 'Rough Take'
+                    : 'Solid Rep',
+                outcomeText: choice.outcomeText,
+                quality: choice.quality,
+                chips: res.summaryChips,
+                theme: scenario.theme,
+              });
+              return;
+            }
+
+            if (scenario.kind === 'soccer_tryout') {
+              const nextCounters = ensureActionCounters(sim);
+              const gBonus = choice.soccerGoalBonus ?? 0;
+              const tBonus = choice.soccerTrainBonus ?? 0;
+              const updatedCounters = {
+                ...nextCounters,
+                soccerGoalsCount: nextCounters.soccerGoalsCount + gBonus,
+                trainingCount: nextCounters.trainingCount + tBonus,
+              };
+              const nextHappy = Math.max(
+                0,
+                Math.min(100, sim.stats.happiness + (choice.happinessDelta ?? 0))
+              );
+              const chips: string[] = [];
+              if (gBonus) chips.push(`Goals +${gBonus}`);
+              if (tBonus) chips.push(`Training +${tBonus}`);
+              if (choice.happinessDelta) {
+                chips.push(`Happiness ${choice.happinessDelta > 0 ? '+' : ''}${choice.happinessDelta}`);
+              }
+              const nextState = {
+                ...sim,
+                lastSoccerTryOutTurnKey: turnKey,
+                lastSoccerScenarioId: scenario.id,
+                actionCounters: updatedCounters,
+                stats: { ...sim.stats, happiness: nextHappy },
+                logs: [
+                  ...sim.logs,
+                  {
+                    id: `log_soc_try_${Date.now()}`,
+                    age: sim.age,
+                    months: sim.months ?? 0,
+                    text: `Age ${sim.age}: Soccer Try Out (${scenario.title}) — ${choice.outcomeText} [${chips.join(', ')}]`,
+                    tone: choice.quality === 'great' ? ('good' as const) : choice.quality === 'bad' ? ('bad' as const) : ('normal' as const),
+                  },
+                ],
+              };
+              const finalState =
+                marketplace.owned.soccer_star || choice.quality === 'great'
+                  ? unlockOrStartSoccerTrial(nextState).state
+                  : nextState;
+              setSim(finalState);
+              saveStateImmediately(finalState);
+              if (choice.quality === 'great') soundFX.playSuccessChord();
+              else if (choice.quality === 'bad') soundFX.playWarningTone();
+              setSpecialPathModal({
+                mode: 'result',
+                emoji: choice.quality === 'great' ? '⚽' : choice.quality === 'bad' ? '😔' : '🥅',
+                category: scenario.category,
+                title:
+                  choice.quality === 'great'
+                    ? 'Scout Impressed!'
+                    : choice.quality === 'bad'
+                    ? 'Missed the Chance'
+                    : 'Decent Drill',
+                outcomeText: choice.outcomeText,
+                quality: choice.quality,
+                chips,
+                theme: scenario.theme,
+                afterCloseAction:
+                  marketplace.owned.soccer_star || finalState.soccerCareer?.unlocked
+                    ? 'open_soccer_hub'
+                    : undefined,
+              });
+              return;
+            }
+
+            // Ministry scenes (volunteer / lead_youth / grow_church)
+            const minAction = action ?? 'volunteer';
+            const res = applyMinistrySceneOutcome(sim, {
+              action: minAction,
+              turnKey,
+              scenarioId: scenario.id,
+              scenarioTitle: scenario.title,
+              outcomeText: choice.outcomeText,
+              faithDelta: choice.faithDelta ?? 0,
+              membersDelta: choice.membersDelta ?? 0,
+              happinessDelta: choice.happinessDelta ?? 0,
+              karmaDelta: choice.karmaDelta ?? 0,
+              moneyDelta: choice.moneyDelta,
+              quality: choice.quality,
+            });
+            setSim(res.state);
+            saveStateImmediately(res.state);
+            if (choice.quality === 'great') soundFX.playSuccessChord();
+            else if (choice.quality === 'bad') soundFX.playWarningTone();
+            setSpecialPathModal({
+              mode: 'result',
+              emoji: choice.quality === 'great' ? '🙏' : choice.quality === 'bad' ? '⚠️' : '⛪',
+              category: scenario.category,
+              title:
+                choice.quality === 'great'
+                  ? 'Faithful Choice!'
+                  : choice.quality === 'bad'
+                  ? 'Temptation Cost You'
+                  : 'Steady Service',
+              outcomeText: choice.outcomeText,
+              quality: choice.quality,
+              chips: res.summaryChips,
+              theme: scenario.theme,
+            });
+          }}
+          onClose={(afterCloseAction) => {
+            setSpecialPathModal(null);
+            if (afterCloseAction === 'open_soccer_hub') {
+              if (marketplace.owned.soccer_star && !sim.soccerCareer?.active) {
+                setActivePackHubId('soccer_star');
+              } else {
+                setSoccerCareerOpen(true);
+              }
+            }
+          }}
         />
       )}
 

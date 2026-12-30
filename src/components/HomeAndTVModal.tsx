@@ -29,6 +29,17 @@ import {
 } from '../game/familyEngine';
 import type { PendingIndoorSmokingIntercept } from '../game/familyTypes';
 import { IndoorSmokingInterceptModal } from './DomesticEventModal';
+import { EventCardModal } from './shared/EventCardModal';
+import {
+  applyHomeActionEventChoice,
+  buildHomeEventCardChoices,
+  HomeActionEventDef,
+  isHomeActionUsedThisPeriod,
+  isLivingWithParents,
+  markHomeActionUsed,
+  resolveHomeLocationKind,
+  rollHomeActionEvent,
+} from '../game/homeActionEvents';
 import { soundFX } from '../game/sound';
 
 interface HomeAndTVModalProps {
@@ -94,6 +105,15 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
 
   // Feedback toast inside Home
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // Active random home action EventCardModal
+  const [activeHomeEvent, setActiveHomeEvent] = useState<HomeActionEventDef | null>(null);
+  // Outcome popup after choosing on a home event
+  const [homeEventOutcome, setHomeEventOutcome] = useState<{
+    emoji: string;
+    title: string;
+    text: string;
+    ok: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -103,13 +123,29 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
 
   const homeName = getCurrentHouseLabel(sim);
   const livingDef = getLivingPlace(sim.livingPlaceId);
+  const atParents = isLivingWithParents(sim);
   const ownedCount = sim.ownedHouses?.length ?? 0;
-  const costLabel =
-    ownedCount > 0
-      ? 'Owned Property'
-      : livingDef.monthlyRent === 0
-      ? 'Free'
-      : `${formatRand(livingDef.monthlyRent)}/mo`;
+  const costLabel = atParents
+    ? livingDef.monthlyRent === 0
+      ? 'Living with Parents - Free'
+      : `Living with Parents · ${formatRand(livingDef.monthlyRent)}/mo`
+    : ownedCount > 0
+    ? 'Owned Property'
+    : livingDef.monthlyRent === 0
+    ? 'Free'
+    : `${formatRand(livingDef.monthlyRent)}/mo`;
+
+  const headerTitle = tvOpen
+    ? '📺 Watching TV'
+    : atParents
+    ? "🏠 Parents' House"
+    : `🏠 My House: ${homeName}`;
+
+  const usedChill = isHomeActionUsedThisPeriod(sim, 'chill');
+  const usedShower = isHomeActionUsedThisPeriod(sim, 'shower');
+  const usedSleep = isHomeActionUsedThisPeriod(sim, 'sleep');
+  const usedCook = isHomeActionUsedThisPeriod(sim, 'cook');
+  const usedClean = isHomeActionUsedThisPeriod(sim, 'clean');
 
   const stash: Record<DrugId, number> = {
     weed: Number((sim.drugStash?.weed ?? 0).toFixed(2)),
@@ -156,6 +192,17 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
   };
 
   const openTV = () => {
+    if (usedChill) {
+      setNotice({ ok: false, text: 'Done - Grow Age to reset.' });
+      return;
+    }
+    const marked = markHomeActionUsed(sim, 'chill');
+    const rolled = rollHomeActionEvent(marked, 'chill');
+    commit(marked);
+    if (rolled) {
+      setActiveHomeEvent(rolled);
+      return;
+    }
     setTvOpen(true);
     tuneChannel('news');
   };
@@ -300,10 +347,55 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
   };
 
   const handleExtraHome = (action: 'shower' | 'sleep' | 'clean') => {
-    const res = performExtraHomeAction(sim, action);
+    if (isHomeActionUsedThisPeriod(sim, action)) {
+      setNotice({ ok: false, text: 'Done - Grow Age to reset.' });
+      return;
+    }
+    const marked = markHomeActionUsed(sim, action);
+    const rolled = rollHomeActionEvent(marked, action);
+    if (rolled) {
+      commit(marked);
+      setActiveHomeEvent(rolled);
+      return;
+    }
+    const res = performExtraHomeAction(marked, action);
+    const adjustedMsg =
+      atParents && action === 'clean'
+        ? res.msg.replace(/whole house/gi, "parents' house")
+        : res.msg;
     commit(res.state);
     soundFX.playCashSound();
-    setNotice({ ok: true, text: res.msg });
+    setNotice({ ok: true, text: adjustedMsg });
+  };
+
+  const handleCookHome = () => {
+    if (usedCook) {
+      setNotice({ ok: false, text: 'Done - Grow Age to reset.' });
+      return;
+    }
+    const marked = markHomeActionUsed(sim, 'cook');
+    const rolled = rollHomeActionEvent(marked, 'cook');
+    if (rolled) {
+      commit(marked);
+      setActiveHomeEvent(rolled);
+      return;
+    }
+    commit(marked);
+    onHomeAction('cook');
+  };
+
+  const handleResolveHomeEvent = (choiceId: string) => {
+    if (!activeHomeEvent) return;
+    const evt = activeHomeEvent;
+    setActiveHomeEvent(null);
+    const res = applyHomeActionEventChoice(sim, evt, choiceId);
+    commit(res.state);
+    setHomeEventOutcome({
+      emoji: evt.emoji,
+      title: evt.title,
+      text: res.outcomeText,
+      ok: res.ok,
+    });
   };
 
   const handleThrowAway = (drug: DrugDef) => {
@@ -335,7 +427,7 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
             </button>
             <div className="text-center min-w-0 flex-1">
               <h3 className="text-sm sm:text-base font-extrabold truncate">
-                {tvOpen ? '📺 Watching TV' : `🏠 My House: ${homeName}`}
+                {headerTitle}
               </h3>
               <p className="text-[10.5px] text-white/65 truncate">{costLabel}</p>
             </div>
@@ -454,43 +546,82 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
+                  disabled={usedChill}
                   onClick={openTV}
-                  className="min-h-[54px] rounded-2xl bg-sky-500/18 hover:bg-sky-500/28 border border-sky-400/35 p-2.5 text-left"
+                  className={`min-h-[54px] rounded-2xl border p-2.5 text-left transition-colors ${
+                    usedChill
+                      ? 'bg-white/[0.03] border-white/10 text-white/40 cursor-not-allowed'
+                      : 'bg-sky-500/18 hover:bg-sky-500/28 border-sky-400/35'
+                  }`}
                 >
                   <div className="text-xs font-extrabold">🛋️ Chill / Watch TV</div>
-                  <div className="text-[10px] text-sky-200/75">News, Soapies & PSL</div>
+                  <div className={`text-[10px] ${usedChill ? 'text-white/35' : 'text-sky-200/75'}`}>
+                    {usedChill ? 'Done - Grow Age to reset' : 'News, Soapies & PSL'}
+                  </div>
                 </button>
                 <button
                   type="button"
+                  disabled={usedShower}
                   onClick={() => handleExtraHome('shower')}
-                  className="min-h-[54px] rounded-2xl bg-white/[0.06] hover:bg-white/12 border border-white/15 p-2.5 text-left"
+                  className={`min-h-[54px] rounded-2xl border p-2.5 text-left transition-colors ${
+                    usedShower
+                      ? 'bg-white/[0.03] border-white/10 text-white/40 cursor-not-allowed'
+                      : 'bg-white/[0.06] hover:bg-white/12 border-white/15'
+                  }`}
                 >
                   <div className="text-xs font-extrabold">🛁 Shower</div>
-                  <div className="text-[10px] text-white/60">Hygiene +25, Stress -10</div>
+                  <div className={`text-[10px] ${usedShower ? 'text-white/35' : 'text-white/60'}`}>
+                    {usedShower ? 'Done - Grow Age to reset' : 'Hygiene +25, Stress -10'}
+                  </div>
                 </button>
                 <button
                   type="button"
+                  disabled={usedSleep}
                   onClick={() => handleExtraHome('sleep')}
-                  className="min-h-[54px] rounded-2xl bg-white/[0.06] hover:bg-white/12 border border-white/15 p-2.5 text-left"
+                  className={`min-h-[54px] rounded-2xl border p-2.5 text-left transition-colors ${
+                    usedSleep
+                      ? 'bg-white/[0.03] border-white/10 text-white/40 cursor-not-allowed'
+                      : 'bg-white/[0.06] hover:bg-white/12 border-white/15'
+                  }`}
                 >
                   <div className="text-xs font-extrabold">😴 Sleep</div>
-                  <div className="text-[10px] text-white/60">Health +12, Clear head</div>
+                  <div className={`text-[10px] ${usedSleep ? 'text-white/35' : 'text-white/60'}`}>
+                    {usedSleep ? 'Done - Grow Age to reset' : 'Health +12, Clear head'}
+                  </div>
                 </button>
                 <button
                   type="button"
-                  onClick={() => onHomeAction('cook')}
-                  className="min-h-[54px] rounded-2xl bg-white/[0.06] hover:bg-white/12 border border-white/15 p-2.5 text-left"
+                  disabled={usedCook}
+                  onClick={handleCookHome}
+                  className={`min-h-[54px] rounded-2xl border p-2.5 text-left transition-colors ${
+                    usedCook
+                      ? 'bg-white/[0.03] border-white/10 text-white/40 cursor-not-allowed'
+                      : 'bg-white/[0.06] hover:bg-white/12 border-white/15'
+                  }`}
                 >
-                  <div className="text-xs font-extrabold">🍳 Cook</div>
-                  <div className="text-[10px] text-white/60">+8 Health, +9 Happy</div>
+                  <div className="text-xs font-extrabold">
+                    {atParents ? "🍳 Cook (Parents' Kitchen)" : '🍳 Cook'}
+                  </div>
+                  <div className={`text-[10px] ${usedCook ? 'text-white/35' : 'text-white/60'}`}>
+                    {usedCook ? 'Done - Grow Age to reset' : '+8 Health, +9 Happy'}
+                  </div>
                 </button>
                 <button
                   type="button"
+                  disabled={usedClean}
                   onClick={() => handleExtraHome('clean')}
-                  className="min-h-[54px] rounded-2xl bg-white/[0.06] hover:bg-white/12 border border-white/15 p-2.5 text-left"
+                  className={`min-h-[54px] rounded-2xl border p-2.5 text-left transition-colors ${
+                    usedClean
+                      ? 'bg-white/[0.03] border-white/10 text-white/40 cursor-not-allowed'
+                      : 'bg-white/[0.06] hover:bg-white/12 border-white/15'
+                  }`}
                 >
-                  <div className="text-xs font-extrabold">🧹 Clean House</div>
-                  <div className="text-[10px] text-white/60">Hygiene +10, +6 Happy</div>
+                  <div className="text-xs font-extrabold">
+                    {atParents ? "🧹 Clean Parents' House" : '🧹 Clean House'}
+                  </div>
+                  <div className={`text-[10px] ${usedClean ? 'text-white/35' : 'text-white/60'}`}>
+                    {usedClean ? 'Done - Grow Age to reset' : 'Hygiene +10, +6 Happy'}
+                  </div>
                 </button>
                 <button
                   type="button"
@@ -961,6 +1092,32 @@ export const HomeAndTVModal: React.FC<HomeAndTVModalProps> = ({
         <IndoorSmokingInterceptModal
           intercept={smokingIntercept}
           onChoose={handleResolveSmokingIntercept}
+        />
+      )}
+
+      {activeHomeEvent && (
+        <EventCardModal
+          emoji={activeHomeEvent.emoji}
+          category={activeHomeEvent.category}
+          title={activeHomeEvent.title}
+          story={activeHomeEvent.getStory(resolveHomeLocationKind(sim), homeName, sim)}
+          theme={activeHomeEvent.tone}
+          choices={buildHomeEventCardChoices(activeHomeEvent)}
+          onChoose={handleResolveHomeEvent}
+        />
+      )}
+
+      {homeEventOutcome && !activeHomeEvent && (
+        <EventCardModal
+          emoji={homeEventOutcome.emoji}
+          category="HOME · OUTCOME"
+          title={homeEventOutcome.title}
+          story={homeEventOutcome.text}
+          theme={homeEventOutcome.ok ? 'family' : 'money'}
+          choices={[{ id: 'continue', label: 'Back to Home', subtitle: 'Continue your day' }]}
+          onChoose={() => {
+            setHomeEventOutcome(null);
+          }}
         />
       )}
     </div>

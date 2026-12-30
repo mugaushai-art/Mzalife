@@ -38,7 +38,7 @@ export const LifePathOfferModal: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Life Path NPC Offer"
+      aria-label="Life Path Offer"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-sm"
     >
       <div

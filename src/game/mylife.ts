@@ -600,7 +600,9 @@ import {
   MusicGenre,
   releaseMusicProject,
   settleMusicPeriodRoyalties,
+  tickMusicCareerAgeUp,
 } from './musicEconomy';
+import type { RefereeCareerState } from './refereeCareer';
 import {
   advanceCompanyComplianceStage,
   createInitialEntrepreneurshipState,
@@ -1646,6 +1648,8 @@ export interface SimState {
   pendingPhoneJobPopup?: PendingPhoneJobPopup | null;
   musicHobby?: MusicHobbyState;
   ministryCareer?: MinistryCareerState;
+  lastSoccerTryOutTurnKey?: string;
+  lastSoccerScenarioId?: string;
   politicsCampaign?: PoliticsCampaignState | null;
   stockPrices?: Record<string, number>;
   stockPortfolio?: Record<string, number>;
@@ -1730,11 +1734,19 @@ export interface SimState {
   studyMode?: StudyCommitmentMode;
   weeklyTimeBudget?: WeeklyTimeBudget;
   musicCareer?: MusicCareerState;
+  refereeCareer?: RefereeCareerState;
   entrepreneurship?: EntrepreneurshipState;
   travelState?: TravelDocumentState;
   miniGameStats?: PlayerMiniGameStats;
   financialLedger?: LedgerEntry[];
   dangerState?: DangerState;
+  homeActionCooldowns?: {
+    periodKey: string;
+    used: Partial<Record<'chill' | 'shower' | 'sleep' | 'cook' | 'clean', boolean>>;
+  };
+  lastHomeEventId?: string;
+  communityPeople?: import('./communitySystem').CommunityPerson[];
+  lastCommunityEventId?: string;
   ownedPhone?: {
     id: string;
     os: 'ios' | 'android';
@@ -3114,16 +3126,23 @@ export function ensureContacts(state: SimState): SocialPerson[] {
 }
 
 export function getCurrentHouseLabel(sim: SimState): string {
-  if (sim.age < 18 && (!sim.livingPlaceId || sim.livingPlaceId === 'parents_free')) {
-    return 'Living with Parents - Free';
+  const livingId = sim.livingPlaceId ?? 'parents_free';
+  if (livingId === 'parents_free' || livingId === 'parents_paid') {
+    const birthplace =
+      sim.birthplace || getSocialClassProfile(sim.birthSocialClass ?? sim.socialClass).birthplace;
+    const baseName = `Parents' House in ${birthplace}`;
+    return livingId === 'parents_free'
+      ? `${baseName} - Living with Parents - Free`
+      : `${baseName} - Living with Parents`;
   }
-  if (sim.livingPlaceId && sim.livingPlaceId !== 'parents_free') {
-    return getLivingPlace(sim.livingPlaceId).name;
+  if (livingId === 'homeless') {
+    return getLivingPlace('homeless').name;
   }
-  if (Array.isArray(sim.ownedHouses) && sim.ownedHouses.length > 0) {
-    return sim.ownedHouses[sim.ownedHouses.length - 1].name;
+  if (Array.isArray(sim.ownedHouses) && sim.ownedHouses.length > 0 && sim.primaryResidenceHouseUid) {
+    const primary = sim.ownedHouses.find((h) => h.uid === sim.primaryResidenceHouseUid);
+    if (primary) return primary.name;
   }
-  return sim.startingHouse ?? getSocialClassProfile(sim.socialClass).houseName;
+  return getLivingPlace(livingId).name;
 }
 
 export function syncDynamicClass(next: SimState, opts?: { silent?: boolean }): string | null {
@@ -4492,6 +4511,50 @@ export function ageUpLife(prev: SimState): { state: SimState; hasChoice: boolean
   let periodMusicRoyalties = 0;
   let payeTaxDeducted = 0;
   let payeEffectivePct = 0;
+  if (next.musicCareer && freeMonthsThisTurn > 0) {
+    const musTick = tickMusicCareerAgeUp(next.musicCareer, {
+      age,
+      musicFame: next.musicFame ?? 0,
+      money: next.money,
+      monthsElapsed: freeMonthsThisTurn,
+    });
+    next.musicCareer = musTick.nextCareer;
+    next.musicFame = musTick.nextFame;
+    if (musTick.moneyDelta !== 0) {
+      next.money += musTick.moneyDelta;
+    }
+    for (const line of musTick.logLines) {
+      pushLog(`${agePrefix}: 🎵 ${line}`, 'normal');
+    }
+    const isCurrentlyIndieJob = Boolean(next.job && next.job.sector === 'Music' && next.job.monthlySalary === 0);
+    if (!isCurrentlyIndieJob && next.musicCareer.releases.length > 0 && !next.prison?.inPrison) {
+      const catRoy = settleMusicPeriodRoyalties(next.musicCareer, {
+        fame: next.musicFame ?? 0,
+        months: freeMonthsThisTurn,
+      });
+      next.musicCareer = catRoy.nextCareer;
+      if (catRoy.royaltiesZar > 0) {
+        periodMusicRoyalties += catRoy.royaltiesZar;
+        next.money += catRoy.royaltiesZar;
+        next.lifetimeEarningsCents = (next.lifetimeEarningsCents ?? 0) + randsToCents(catRoy.royaltiesZar);
+        next.financialLedger = [
+          createLedgerEntry(
+            age,
+            months,
+            'Music Royalties & Gigs',
+            `Catalog royalties (${catRoy.newStreams.toLocaleString('en-ZA')} streams)`,
+            catRoy.royaltiesZar,
+            next.money
+          ),
+          ...(next.financialLedger ?? []).slice(0, 140),
+        ];
+        pushLog(
+          `${agePrefix}: 🎶 Catalog streaming royalties: +${formatRand(catRoy.royaltiesZar)} (${catRoy.newStreams.toLocaleString('en-ZA')} streams).`,
+          'good'
+        );
+      }
+    }
+  }
   if (age >= 13 && next.job && !next.prison?.inPrison && freeMonthsThisTurn > 0) {
     const monthsWorked = prevAge >= 13 ? freeMonthsThisTurn : Math.max(1, Math.min(freeMonthsThisTurn, months || freeMonthsThisTurn));
     const isIndependentMusic = next.job.sector === 'Music' && next.job.monthlySalary === 0;
@@ -10604,8 +10667,8 @@ export function buyHouseListing(
   house: HouseListingDef
 ): { state: SimState; ok: boolean; msg: string } {
   if (!prev.alive) return { state: prev, ok: false, msg: 'Start a new life first.' };
-  if (prev.age < 25) {
-    return { state: prev, ok: false, msg: `🔒 Unlocks at Age 25. You are Age ${prev.age}.` };
+  if (prev.age < 18) {
+    return { state: prev, ok: false, msg: `🔒 Locked - Age 18. You are Age ${prev.age}.` };
   }
   const worldMods = prev.worldState ? computeWorldModifiers(prev.worldState) : null;
   const scaledPrice = Math.round(house.price * (worldMods?.propertyPriceMultiplier ?? 1));
@@ -17177,30 +17240,6 @@ export function postFreelanceGigAd(
     tone: 'good',
   });
   return { state: next, msg };
-}
-
-export function useJobRecruiter(prev: SimState): { state: SimState; ok: boolean; msg: string } {
-  const fee = 500;
-  if (prev.money < fee) {
-    return { state: prev, ok: false, msg: `Job Recruiter charges ${formatRand(fee)} upfront!` };
-  }
-  const next: SimState = structuredClone(prev);
-  next.money -= fee;
-  const eligible = EXPANDED_SA_JOBS.filter((j) => isJobEligible(next, j) && j.sector !== 'Criminal');
-  const pool = eligible.length > 0 ? eligible : EXPANDED_SA_JOBS.slice(0, 6);
-  const matched = pick(pool);
-  const boss = pick(SA_BOSS_NAMES);
-  next.pendingJobCallback = { jobId: matched.id, bossName: boss };
-  const agePrefix = formatAgeLabel(next.age, next.months);
-  const msg = `Recruiter matched you with ${matched.title} (${matched.workplace})! ${boss} will review your CV on next + Age.`;
-  next.logs.push({
-    id: `log_rec_${Date.now()}`,
-    age: next.age,
-    months: next.months,
-    text: `${agePrefix} - 👔 Paid Job Recruiter ${formatRand(fee)} -> Matched for ${matched.title}!`,
-    tone: 'good',
-  });
-  return { state: next, ok: true, msg };
 }
 
 // ==========================================

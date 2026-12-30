@@ -13,6 +13,7 @@ import {
   runForSrcRole,
   type BursarySchemeDef,
 } from '../game/academicBursaryAndSrc';
+import { EventCardModal } from './shared/EventCardModal';
 
 // ============================================================================
 // BURSARY SCHEMES MODAL (6 SA Schemes incl. Khoding Technologies Bursary - KTB)
@@ -226,29 +227,15 @@ export const BursarySchemesModal: React.FC<BursarySchemesModalProps> = ({
 
       {/* In-app Result Popup */}
       {popup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[10020] bg-black/75 flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-[350px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl text-center">
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              Bursary Office
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="text-4xl leading-none">{popup.awarded ? '🎓' : '📋'}</div>
-              <h3 className="text-[20px] font-black">{popup.title}</h3>
-              <p className="text-[14.5px] leading-snug">{popup.msg}</p>
-              <button
-                type="button"
-                onClick={() => setPopup(null)}
-                className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        </div>
+        <EventCardModal
+          emoji={popup.awarded ? '🎓' : '📋'}
+          category="BURSARY OFFICE"
+          theme={popup.awarded ? 'family' : 'work'}
+          title={popup.title}
+          story={popup.msg}
+          choices={[{ id: 'ok', label: 'Continue' }]}
+          onChoose={() => setPopup(null)}
+        />
       )}
     </div>
   );
@@ -505,29 +492,15 @@ export const SrcCouncilModal: React.FC<SrcCouncilModalProps> = ({
 
       {/* Result Popup */}
       {popup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[10020] bg-black/75 flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-[350px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl text-center">
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              University SRC
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="text-4xl leading-none">🏛️</div>
-              <h3 className="text-[20px] font-black">{popup.title}</h3>
-              <p className="text-[14.5px] leading-snug">{popup.msg}</p>
-              <button
-                type="button"
-                onClick={() => setPopup(null)}
-                className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        </div>
+        <EventCardModal
+          emoji="🏛️"
+          category="UNIVERSITY · SRC"
+          theme="work"
+          title={popup.title}
+          story={popup.msg}
+          choices={[{ id: 'ok', label: 'Continue' }]}
+          onChoose={() => setPopup(null)}
+        />
       )}
     </div>
   );

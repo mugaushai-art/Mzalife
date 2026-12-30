@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { formatRand, SimState } from '../game/mylife';
 import { getBursaryById, isBursaryCompatibleWithMajor } from '../game/academicBursaryAndSrc';
+import { EventCardModal, type EventCardChoice } from './shared/EventCardModal';
 
 export interface SaUniversityMajorDef {
   name: string;
@@ -88,8 +89,7 @@ export const BitlifeUniversityFlowModal: React.FC<BitlifeUniversityFlowModalProp
   };
 
   const handleParentsPay = () => {
-    const yes = Math.random() < 0.5;
-    if (yes) {
+    if (Math.random() < 0.5) {
       setChosenPayment('parents');
       setStep('SCHOLAR');
     } else {
@@ -124,231 +124,195 @@ export const BitlifeUniversityFlowModal: React.FC<BitlifeUniversityFlowModalProp
     });
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="University"
-      className="fixed inset-0 z-[10000] bg-black/75 flex items-center justify-center p-4"
-    >
-      <div className="w-full max-w-[365px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl">
-        {/* Top BitLife-style Banner */}
-        <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[17px] tracking-wide text-white flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-white/90 hover:text-white text-sm font-black not-italic px-1"
+  if (step === 'APPLY') {
+    return (
+      <EventCardModal
+        emoji="🏛️"
+        category="UNIVERSITY · APPLICATION"
+        theme="work"
+        title="Apply to University"
+        story={`Annual Tuition: ${formatRand(selectedMajor.annualTuition)} · ${selectedMajor.years} years · Total: ${formatRand(totalCost)}`}
+        onClose={onClose}
+        choices={[
+          {
+            id: 'apply',
+            label: 'Apply to University',
+            subtitle: `Continue with ${selectedMajor.name}`,
+          },
+          ...(onOpenCatalog100
+            ? [
+                {
+                  id: 'catalog',
+                  label: 'Browse 100 SA Qualifications & Jobs',
+                  subtitle: 'Higher Certificates, Diplomas & Degrees',
+                },
+              ]
+            : []),
+        ]}
+        onChoose={(id) => {
+          if (id === 'apply') setStep('PAY');
+          else if (id === 'catalog' && onOpenCatalog100) onOpenCatalog100();
+        }}
+      >
+        <div className="text-left space-y-1.5">
+          <label
+            htmlFor="bitlife-uni-major"
+            className="block text-[12px] font-bold uppercase tracking-wider text-cyan-300"
           >
-            ✕
-          </button>
-          <span>University</span>
+            Pick your major
+          </label>
+          <select
+            id="bitlife-uni-major"
+            value={selectedMajorName}
+            onChange={(e) => setSelectedMajorName(e.target.value)}
+            className="w-full rounded-xl border border-[#2A3142] bg-[#161B26] px-3 py-3 text-[14px] font-bold text-white focus:outline-none focus:border-cyan-400"
+          >
+            {SA_UNIVERSITY_MAJORS_BITLIFE.map((m) => (
+              <option key={m.name} value={m.name} className="bg-[#161B26] text-white">
+                {m.name}
+              </option>
+            ))}
+          </select>
         </div>
+      </EventCardModal>
+    );
+  }
 
-        <div className="px-5 py-5 text-center space-y-4">
-          {step === 'APPLY' && (
-            <>
-              <div className="text-4xl leading-none">🏛️</div>
-              <h3 className="text-[22px] font-extrabold leading-tight text-[#4A0A0E]">
-                University - Apply to university today!
-              </h3>
+  if (step === 'PAY') {
+    const choices: EventCardChoice[] = [
+      ...(awardedBursary && bursaryMatchesMajor
+        ? [
+            {
+              id: 'bursary',
+              label: `🎓 Use Bursary: ${awardedBursary.shortCode}`,
+              subtitle: `Tuition + ${formatRand(awardedBursary.annualStipend)}/yr`,
+            },
+          ]
+        : []),
+      ...(!parentsRefused
+        ? [
+            {
+              id: 'parents',
+              label: '👨‍👩‍👧 Ask My Parents to Pay',
+              subtitle: '50% chance they cover full tuition',
+            },
+          ]
+        : []),
+      ...(!scholarshipDenied
+        ? [
+            {
+              id: 'scholarship',
+              label: '🏅 Apply for Scholarship',
+              subtitle: 'Requires Smarts above 80',
+            },
+          ]
+        : []),
+      {
+        id: 'nsfas',
+        label: '📄 Apply for NSFAS / Student Loan',
+        subtitle: `Student loan debt +${formatRand(totalCost)}`,
+      },
+      ...(onOpenBursaries && !awardedBursary
+        ? [
+            {
+              id: 'open_bursaries',
+              label: '💸 Apply for Bursary (6 incl. KTB)',
+              subtitle: 'Check bursary funding before taking a loan',
+            },
+          ]
+        : []),
+    ];
 
-              <div className="text-left space-y-1.5">
-                <label
-                  htmlFor="bitlife-uni-major"
-                  className="block text-[14px] font-bold text-[#4A0A0E]"
-                >
-                  Pick your major:
-                </label>
-                <select
-                  id="bitlife-uni-major"
-                  value={selectedMajorName}
-                  onChange={(e) => setSelectedMajorName(e.target.value)}
-                  className="w-full rounded-[10px] border-2 border-[#8E9298] bg-white px-3 py-2.5 text-[15px] font-bold text-[#111827] focus:outline-none focus:border-[#1e7ac8]"
-                >
-                  {SA_UNIVERSITY_MAJORS_BITLIFE.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[12px] font-semibold text-[#5c2b2e] pt-1">
-                  Annual Tuition: {formatRand(selectedMajor.annualTuition)} | Years:{' '}
-                  {selectedMajor.years} | Total Cost: {formatRand(totalCost)}
-                </p>
-              </div>
+    return (
+      <EventCardModal
+        emoji="🎓"
+        category="UNIVERSITY · TUITION"
+        theme="money"
+        title="How Will You Pay?"
+        story={`${selectedMajor.name} · ${formatRand(selectedMajor.annualTuition)}/yr · Total: ${formatRand(totalCost)}`}
+        onClose={onClose}
+        choices={choices}
+        onChoose={(id) => {
+          if (id === 'bursary') handleUseBursary();
+          else if (id === 'parents') handleParentsPay();
+          else if (id === 'scholarship') handleScholarship();
+          else if (id === 'nsfas') handleNsfasLoan();
+          else if (id === 'open_bursaries' && onOpenBursaries) onOpenBursaries(selectedMajor.name);
+        }}
+      >
+        {awardedBursary && !bursaryMatchesMajor && (
+          <div className="rounded-xl bg-amber-950/80 border border-amber-500/40 px-3 py-2 text-[12px] font-semibold text-amber-300 text-center">
+            Your {awardedBursary.shortCode} bursary only covers {awardedBursary.fieldLabel}.
+          </div>
+        )}
+      </EventCardModal>
+    );
+  }
 
-              <button
-                type="button"
-                onClick={() => setStep('PAY')}
-                className="bitlife-choice-btn w-full py-3.5 px-4 text-[16px] font-extrabold text-white"
-              >
-                Apply to university
-              </button>
+  if (step === 'PARENTS_DENIED') {
+    return (
+      <EventCardModal
+        emoji="💔"
+        category="UNIVERSITY · FAMILY"
+        theme="danger"
+        title="Parents Refused"
+        story="Your parents refused to pay your university tuition."
+        choices={[{ id: 'ok', label: 'Choose Another Option' }]}
+        onChoose={() => setStep('PAY')}
+      />
+    );
+  }
 
-              {onOpenCatalog100 && (
-                <button
-                  type="button"
-                  onClick={onOpenCatalog100}
-                  className="text-[12.5px] font-bold text-[#1e7ac8] underline underline-offset-2"
-                >
-                  Browse 100 SA Qualifications &amp; Jobs
-                </button>
-              )}
-            </>
-          )}
+  if (step === 'SCHOLARSHIP_DENIED') {
+    return (
+      <EventCardModal
+        emoji="📉"
+        category="UNIVERSITY · SCHOLARSHIP"
+        theme="danger"
+        title="Scholarship Denied"
+        story={`Your scholarship application was denied. You need Smarts above 80 (yours: ${Math.round(sim.stats.smarts)}).`}
+        choices={[{ id: 'ok', label: 'Choose Another Option' }]}
+        onChoose={() => setStep('PAY')}
+      />
+    );
+  }
 
-          {step === 'PAY' && (
-            <>
-              <div className="text-4xl leading-none">🎓</div>
-              <h3 className="text-[20px] font-extrabold leading-tight text-[#4A0A0E]">
-                How will you pay for your university program?
-              </h3>
-              <div className="rounded-[12px] bg-white border border-[#d6d3d1] px-3 py-2.5 text-[13px] font-bold text-[#4A0A0E] space-y-1">
-                <div className="text-[15px] font-black">{selectedMajor.name}</div>
-                <div className="text-[12px] text-[#5c2b2e]">
-                  Annual Tuition: {formatRand(selectedMajor.annualTuition)} | Years:{' '}
-                  {selectedMajor.years} | Total Cost: {formatRand(totalCost)}
-                </div>
-              </div>
+  if (step === 'NSFAS_APPROVED') {
+    return (
+      <EventCardModal
+        emoji="✅"
+        category="UNIVERSITY · NSFAS"
+        theme="work"
+        title="Loan Approved"
+        story={`You took out a student loan / NSFAS to pay your tuition. Debt +${formatRand(totalCost)}.`}
+        choices={[{ id: 'ok', label: 'Continue' }]}
+        onChoose={() => setStep('SCHOLAR')}
+      />
+    );
+  }
 
-              <div className="space-y-2.5">
-                {awardedBursary && bursaryMatchesMajor && (
-                  <button
-                    type="button"
-                    onClick={handleUseBursary}
-                    className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[14.5px] font-extrabold text-white shadow"
-                  >
-                    Use Bursary: {awardedBursary.shortCode} (Tuition +{' '}
-                    {formatRand(awardedBursary.annualStipend)}/yr)
-                  </button>
-                )}
-                {!parentsRefused && (
-                  <button
-                    type="button"
-                    onClick={handleParentsPay}
-                    className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-                  >
-                    Ask my parents to pay
-                  </button>
-                )}
-                {!scholarshipDenied && (
-                  <button
-                    type="button"
-                    onClick={handleScholarship}
-                    className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-                  >
-                    Apply for scholarship
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleNsfasLoan}
-                  className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-                >
-                  Apply for NSFAS / Student Loan
-                </button>
-                {onOpenBursaries && !awardedBursary && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenBursaries(selectedMajor.name)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#0f2040] hover:bg-[#1e3a8a] text-[13.5px] font-extrabold text-white"
-                  >
-                    Apply for Bursary (6 incl. KTB)
-                  </button>
-                )}
-                {awardedBursary && !bursaryMatchesMajor && (
-                  <div className="text-[11.5px] font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5">
-                    Note: Your {awardedBursary.shortCode} bursary only covers {awardedBursary.fieldLabel}.
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+  const paidByText =
+    chosenPayment === 'bursary' && awardedBursary
+      ? `${awardedBursary.name} (${awardedBursary.shortCode}) · +${formatRand(awardedBursary.annualStipend)}/yr${awardedBursary.includesLaptop ? ' + Laptop' : ''}`
+      : chosenPayment === 'parents'
+      ? 'Parents'
+      : chosenPayment === 'scholarship'
+      ? 'Scholarship'
+      : `NSFAS / Student Loan (+${formatRand(totalCost)} Debt)`;
 
-          {step === 'PARENTS_DENIED' && (
-            <>
-              <div className="text-4xl leading-none">💔</div>
-              <h3 className="text-[22px] font-extrabold text-[#4A0A0E]">Unconditional love</h3>
-              <p className="text-[15.5px] leading-snug text-[#4A0A0E]">
-                Your parents refused to pay your university tuition.
-              </p>
-              <button
-                type="button"
-                onClick={() => setStep('PAY')}
-                className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </>
-          )}
-
-          {step === 'SCHOLARSHIP_DENIED' && (
-            <>
-              <div className="text-4xl leading-none">📉</div>
-              <h3 className="text-[22px] font-extrabold text-[#4A0A0E]">Scholarship Denied</h3>
-              <p className="text-[15.5px] leading-snug text-[#4A0A0E]">
-                Your scholarship application was denied. You need Smarts above 80 (yours:{' '}
-                {Math.round(sim.stats.smarts)}).
-              </p>
-              <button
-                type="button"
-                onClick={() => setStep('PAY')}
-                className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </>
-          )}
-
-          {step === 'NSFAS_APPROVED' && (
-            <>
-              <div className="text-4xl leading-none">✅</div>
-              <h3 className="text-[22px] font-extrabold text-[#4A0A0E]">Approved</h3>
-              <p className="text-[15.5px] leading-snug text-[#4A0A0E]">
-                You took out a student loan / NSFAS to pay for your university tuition. Debt +
-                {formatRand(totalCost)}
-              </p>
-              <button
-                type="button"
-                onClick={() => setStep('SCHOLAR')}
-                className="bitlife-choice-btn w-full py-3 px-4 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </>
-          )}
-
-          {step === 'SCHOLAR' && (
-            <>
-              <div className="text-4xl leading-none">🎓</div>
-              <h3 className="text-[24px] font-extrabold text-[#4A0A0E]">Scholar</h3>
-              <p className="text-[16px] leading-snug text-[#4A0A0E]">
-                You are now enrolled in university
-              </p>
-              <div className="rounded-[12px] bg-white border border-[#d6d3d1] px-3 py-2 text-[12.5px] font-bold text-[#5c2b2e]">
-                {selectedMajor.name} · Year 1 of {selectedMajor.years}
-                <br />
-                Paid by:{' '}
-                {chosenPayment === 'bursary' && awardedBursary
-                  ? `${awardedBursary.name} (${awardedBursary.shortCode}) · +${formatRand(awardedBursary.annualStipend)}/yr${awardedBursary.includesLaptop ? ' + Laptop' : ''}`
-                  : chosenPayment === 'parents'
-                  ? 'Parents'
-                  : chosenPayment === 'scholarship'
-                  ? 'Scholarship'
-                  : `NSFAS / Student Loan (+${formatRand(totalCost)} Debt)`}
-              </div>
-              <button
-                type="button"
-                onClick={handleFinishEnroll}
-                className="bitlife-choice-btn w-full py-3.5 px-4 text-[16px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </>
-          )}
-        </div>
+  return (
+    <EventCardModal
+      emoji="🎓"
+      category="UNIVERSITY · ENROLLED"
+      theme="family"
+      title="Welcome, Scholar!"
+      story={`You are now enrolled in ${selectedMajor.name} (Year 1 of ${selectedMajor.years}).`}
+      choices={[{ id: 'ok', label: 'Continue' }]}
+      onChoose={handleFinishEnroll}
+    >
+      <div className="rounded-2xl bg-[#1A1D24] border border-[#2A2E38] px-3.5 py-2.5 text-[12.5px] text-center text-[#C7CDD6]">
+        Paid by: <strong className="text-white">{paidByText}</strong>
       </div>
-    </div>
+    </EventCardModal>
   );
 };

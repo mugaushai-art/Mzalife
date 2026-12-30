@@ -531,7 +531,6 @@ export const LIVING_SOCIETY_PART_2: SocietyActionDef[] = [
       { code: '0917', title: 'Sign athlete contract', minAge: 18, prereqs: ['adult_18'], prereqLabel: 'Age 18+', delta: { money: 8500, fame: 7, happiness: 9 }, cooldownTurns: 3 },
       { code: '0918', title: 'Recover from sports injury', simulationNotice: 'health', costZar: 300, delta: { health: 8 } },
       { code: '0919', title: 'Coach youth team', minAge: 18, prereqs: ['adult_18'], prereqLabel: 'Age 18+', delta: { karma: 6, reputation: 4, happiness: 5 } },
-      { code: '0920', title: 'Referee match', minAge: 16, delta: { money: 250, reputation: 3, smarts: 2 } },
     ]
   ),
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { formatAgeLabel } from '../game/simEvents';
 import type { SimState } from '../game/mylife';
+import { EventCardModal } from './shared/EventCardModal';
 
 export interface SchoolMenuADDModalProps {
   sim: SimState;
@@ -1905,252 +1906,133 @@ export const SchoolMenuADDModal: React.FC<SchoolMenuADDModalProps> = ({
       </div>
 
       {/* INTERACT POPUP FOR CLASSMATE / TEACHER */}
-      {selectedPerson && (
-        <div
-          onClick={() => setSelectedPerson(null)}
-          className="fixed inset-0 z-[10010] bg-black/60 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[330px] bg-white rounded-2xl p-4 space-y-2.5 shadow-2xl text-[#111827]"
-          >
-            <div className="text-center pb-1">
-              <div className="text-3xl">{selectedPerson.person.emoji}</div>
-              <div className="font-black text-[17px]">{selectedPerson.person.name}</div>
-              <div className="text-[12px] text-[#666666]">{selectedPerson.person.role}</div>
-            </div>
-
-            {selectedPerson.kind === 'teacher' && (
-              <button
-                type="button"
-                onClick={() =>
-                  handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Ask for help')
-                }
-                className="w-full py-2.5 rounded-lg bg-[#22c55e] text-white font-bold text-[14px]"
-              >
-                Ask for help
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Compliment')
-              }
-              className="w-full py-2.5 rounded-lg bg-[#1e40ff] text-white font-bold text-[14px]"
-            >
-              Compliment
-            </button>
-            {!isUni && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Befriend')
-                  }
-                  className="w-full py-2.5 rounded-lg bg-[#0ea5e9] text-white font-bold text-[14px]"
-                >
-                  Befriend
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Flirt')
-                  }
-                  className="w-full py-2.5 rounded-lg bg-[#ec4899] text-white font-bold text-[14px]"
-                >
-                  Flirt
-                </button>
-              </>
-            )}
-            {isUni && selectedPerson.kind === 'classmate' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Befriend')
-                  }
-                  className="w-full py-2.5 rounded-lg bg-[#0ea5e9] text-white font-bold text-[14px]"
-                >
-                  Befriend
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Flirt')
-                  }
-                  className="w-full py-2.5 rounded-lg bg-[#ec4899] text-white font-bold text-[14px]"
-                >
-                  Flirt
-                </button>
-              </>
-            )}
-            {selectedPerson.kind === 'classmate' && (
-              <button
-                type="button"
-                onClick={() =>
-                  handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Ask Out')
-                }
-                className="w-full py-2.5 rounded-lg bg-[#f43f5e] text-white font-bold text-[14px]"
-              >
-                Ask Out ❤️
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                handlePersonAction(selectedPerson.kind, selectedPerson.person, 'Insult')
-              }
-              className="w-full py-2.5 rounded-lg bg-[#ef4444] text-white font-bold text-[14px]"
-            >
-              Insult
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedPerson(null)}
-              className="w-full py-2 rounded-lg bg-[#e5e7eb] text-[#111827] font-bold text-[13px]"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {selectedPerson && (() => {
+        const personChoices = [
+          ...(selectedPerson.kind === 'teacher'
+            ? [{ id: 'Ask for help', label: '🙋 Ask for Help', subtitle: 'Build rapport & boost grades' }]
+            : []),
+          { id: 'Compliment', label: '😊 Compliment', subtitle: 'Improve relationship' },
+          ...(!isUni || selectedPerson.kind === 'classmate'
+            ? [
+                { id: 'Befriend', label: '🤝 Befriend', subtitle: 'Grow friendship' },
+                { id: 'Flirt', label: '😉 Flirt', subtitle: 'Playful romantic spark' },
+              ]
+            : []),
+          ...(selectedPerson.kind === 'classmate'
+            ? [{ id: 'Ask Out', label: '❤️ Ask Out', subtitle: 'Take a chance on dating' }]
+            : []),
+          { id: 'Insult', label: '😡 Insult', subtitle: 'Starts drama & lowers rapport' },
+        ];
+        return (
+          <EventCardModal
+            emoji={selectedPerson.person.emoji}
+            category={`SCHOOL · ${selectedPerson.kind.toUpperCase()}`}
+            theme={selectedPerson.kind === 'teacher' ? 'work' : 'family'}
+            title={selectedPerson.person.name}
+            story={selectedPerson.person.role}
+            choices={personChoices}
+            onChoose={(choiceId) =>
+              handlePersonAction(
+                selectedPerson.kind,
+                selectedPerson.person,
+                choiceId as 'Ask Out' | 'Ask for help' | 'Befriend' | 'Compliment' | 'Flirt' | 'Insult'
+              )
+            }
+            onClose={() => setSelectedPerson(null)}
+          />
+        );
+      })()}
 
       {/* LEAVE CLIQUE CONFIRM POPUP */}
       {leaveCliqueConfirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLeaveCliqueConfirmOpen(false)}
-          className="fixed inset-0 z-[10015] bg-black/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl"
-          >
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              {myClique || 'Clique'}
-            </div>
-            <div className="p-5 text-center space-y-4">
-              <div className="text-3xl leading-none">🚪</div>
-              <h3 className="text-[19px] font-extrabold text-[#4A0A0E]">
-                Leave {myClique}?
-              </h3>
-              <p className="text-[14px] text-[#4A0A0E]">
-                Are you sure you want to leave the {myClique} clique?
-              </p>
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const leftName = myClique;
-                    setLeaveCliqueConfirmOpen(false);
-                    runRandomOutcome(
-                      {
-                        title: 'Left Clique',
-                        emoji: '🚪',
-                        text: `You left the ${leftName} clique.`,
-                        log: `I left the ${leftName} clique.`,
-                        tone: 'normal',
-                        deltas: { popularity: -2, happiness: -1, stress: -2 },
-                      },
-                      (next) => {
-                        next.myClique = '';
-                      }
-                    );
-                  }}
-                  className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-                >
-                  Yes, Leave
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeaveCliqueConfirmOpen(false)}
-                  className="w-full py-2.5 rounded-[8px] bg-[#e5e7eb] text-[#111827] font-bold text-[14px]"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <EventCardModal
+          emoji="🚪"
+          category={`SCHOOL · ${(myClique || 'CLIQUE').toUpperCase()}`}
+          theme="danger"
+          title={`Leave ${myClique}?`}
+          story={`Are you sure you want to leave the ${myClique} clique?`}
+          choices={[
+            {
+              id: 'leave',
+              label: 'Yes, Leave',
+              subtitle: 'Popularity -2 · Stress -2',
+            },
+            {
+              id: 'cancel',
+              label: 'Stay in Clique',
+              subtitle: 'Keep your spot',
+            },
+          ]}
+          onChoose={(id) => {
+            const leftName = myClique;
+            setLeaveCliqueConfirmOpen(false);
+            if (id === 'leave') {
+              runRandomOutcome(
+                {
+                  title: 'Left Clique',
+                  emoji: '🚪',
+                  text: `You left the ${leftName} clique.`,
+                  log: `I left the ${leftName} clique.`,
+                  tone: 'normal',
+                  deltas: { popularity: -2, happiness: -1, stress: -2 },
+                },
+                (next) => {
+                  next.myClique = '';
+                }
+              );
+            }
+          }}
+          onClose={() => setLeaveCliqueConfirmOpen(false)}
+        />
       )}
 
       {/* UNIVERSITY SKIP SCHOOL CONFIRM POPUP */}
       {skipUniConfirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSkipUniConfirmOpen(false)}
-          className="fixed inset-0 z-[10015] bg-black/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl"
-          >
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              University
-            </div>
-            <div className="p-5 text-center space-y-4">
-              <div className="text-3xl leading-none">🏃</div>
-              <h3 className="text-[19px] font-extrabold text-[#4A0A0E]">
-                Are you sure you want to skip school?
-              </h3>
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSkipUniConfirmOpen(false);
-                    runRandomOutcome(pickRandom(getSkipSchoolOutcomes(true)));
-                  }}
-                  className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSkipUniConfirmOpen(false)}
-                  className="w-full py-2.5 rounded-[8px] bg-[#e5e7eb] text-[#111827] font-bold text-[14px]"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <EventCardModal
+          emoji="🏃"
+          category="UNIVERSITY · SKIP CLASS"
+          theme="danger"
+          title="Skip School Today?"
+          story="Are you sure you want to skip your lectures today?"
+          choices={[
+            {
+              id: 'yes',
+              label: 'Yes, Skip Class',
+              subtitle: 'Risk marks & lecturer trouble',
+            },
+            {
+              id: 'cancel',
+              label: 'Cancel',
+              subtitle: 'Go to class instead',
+            },
+          ]}
+          onChoose={(id) => {
+            setSkipUniConfirmOpen(false);
+            if (id === 'yes') {
+              runRandomOutcome(pickRandom(getSkipSchoolOutcomes(true)));
+            }
+          }}
+          onClose={() => setSkipUniConfirmOpen(false)}
+        />
       )}
 
       {/* SINGLE RESULT POPUP -> [OK] commits to Life Log, closes School menu & returns to main Life Log */}
       {resultPopup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={confirmResultPopup}
-          className="fixed inset-0 z-[10020] bg-black/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] rounded-[20px] bg-[#FAF9F6] border-[3px] border-[#8E9298] text-[#4A0A0E] overflow-hidden shadow-2xl"
-          >
-            <div className="bitlife-banner px-4 py-2 text-right font-black italic text-[16px] text-white">
-              {isUni ? 'University' : headerTitle}
-            </div>
-            <div className="p-5 text-center space-y-3.5">
-              <div className="text-4xl leading-none">{resultPopup.emoji}</div>
-              <h3 className="text-[21px] font-extrabold text-[#4A0A0E]">{resultPopup.title}</h3>
-              <p className="text-[15px] leading-snug text-[#4A0A0E]">{resultPopup.text}</p>
-              {resultPopup.statsNote && (
-                <p className="text-[12.5px] font-bold text-[#1e7ac8]">{resultPopup.statsNote}</p>
-              )}
-              <button
-                type="button"
-                onClick={confirmResultPopup}
-                className="bitlife-choice-btn w-full py-3 text-[15px] font-extrabold text-white"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        </div>
+        <EventCardModal
+          emoji={resultPopup.emoji}
+          category={`SCHOOL · ${(isUni ? 'UNIVERSITY' : headerTitle).toUpperCase()}`}
+          theme="work"
+          title={resultPopup.title}
+          story={resultPopup.text}
+          choices={[
+            {
+              id: 'ok',
+              label: 'Continue',
+              subtitle: resultPopup.statsNote || undefined,
+            },
+          ]}
+          onChoose={confirmResultPopup}
+        />
       )}
     </div>
   );

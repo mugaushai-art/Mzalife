@@ -1,4 +1,11 @@
-export type MusicGenre = 'Amapiano' | 'Afropop' | 'Hip-Hop' | 'Gospel' | 'House' | 'Maskandi';
+export type MusicGenre =
+  | 'Amapiano'
+  | 'Afropop'
+  | 'Hip-Hop'
+  | 'Gospel'
+  | 'House'
+  | 'Maskandi'
+  | 'Jazz';
 
 export type MusicArtistTierId =
   | 'open_mic'
@@ -7,6 +14,58 @@ export type MusicArtistTierId =
   | 'club_booking'
   | 'regional_event'
   | 'major_festival';
+
+export type MusicRouteMode =
+  | 'none'
+  | 'artist'
+  | 'hobby'
+  | 'gospel_choir'
+  | 'producer'
+  | 'legend';
+
+export type MusicHistoryKind =
+  | 'choir'
+  | 'lesson'
+  | 'practice'
+  | 'open_mic'
+  | 'demo'
+  | 'producer'
+  | 'single'
+  | 'label'
+  | 'dropped'
+  | 'gig'
+  | 'album'
+  | 'award'
+  | 'comeback'
+  | 'hobby';
+
+export interface MusicHistoryEvent {
+  id: string;
+  age: number;
+  label: string;
+  kind: MusicHistoryKind;
+}
+
+export interface MusicProducerDeal {
+  producerName: string;
+  studioName: string;
+  ownershipCutPct: number; // 15-35%
+  signedAge: number;
+}
+
+export interface MusicLabelContract {
+  labelName: string;
+  advanceZar: number; // R50k-R500k
+  recoupedZar: number;
+  royaltyPct: number; // 10-25%
+  masterOwnershipPct: number; // 0-50%
+  albumsOwed: number; // 2-3
+  albumsDelivered: number;
+  is360Deal: boolean; // 360 deal trap
+  signedAge: number;
+  hasTourManager: boolean;
+  usedLawyer: boolean;
+}
 
 export interface MusicReleaseItem {
   id: string;
@@ -17,10 +76,13 @@ export interface MusicReleaseItem {
   qualityScore: number; // 1-100
   streams: number;
   territorySplit: { saPct: number; africaPct: number; globalPct: number };
-  masterOwnershipPct: number; // 100 indie, 20-50 label deal
+  masterOwnershipPct: number; // 100 indie, 0-50 label deal
   publishingSplitPct: number; // 0-100
   lifetimeRoyaltiesZar: number;
   chartPeak: number | null;
+  outcome?: 'flop' | 'moderate' | 'hit';
+  isDemo?: boolean;
+  producerName?: string;
 }
 
 export interface MusicGigTierDef {
@@ -46,6 +108,26 @@ export interface MusicCareerState {
   lastPeriodExpensesZar: number;
   awardsWon: string[];
   gigsPlayed: number;
+  // Progression, eligibility & realism extensions (all optional for save compatibility)
+  vocalSkill?: number; // 0-100 singing/rapping
+  productionSkill?: number; // 0-100 beats/mixing
+  localFollowing?: number; // 0-500+ grassroots local fans
+  history?: MusicHistoryEvent[];
+  lessonEnrolled?: boolean; // R500/mo vocal/instrument lessons
+  choirJoined?: boolean;
+  musicMode?: MusicRouteMode;
+  producerDeal?: MusicProducerDeal | null;
+  labelContract?: MusicLabelContract | null;
+  pendingLabelOffer?: MusicLabelContract | null;
+  labelDebtZar?: number;
+  lastActiveAge?: number;
+  yearsInactive?: number;
+  hasPeakLegendHistory?: boolean;
+  activeSingleLeaveUsed?: boolean;
+  consecutiveFlops?: number;
+  openMicCount?: number;
+  demoCount?: number;
+  practiceCount?: number;
 }
 
 export const MUSIC_BOOKING_TIERS: MusicGigTierDef[] = [
@@ -79,6 +161,24 @@ export function createInitialMusicCareer(genre: MusicGenre = 'Amapiano'): MusicC
     lastPeriodExpensesZar: 0,
     awardsWon: [],
     gigsPlayed: 0,
+    vocalSkill: 8,
+    productionSkill: 5,
+    localFollowing: 0,
+    history: [],
+    lessonEnrolled: false,
+    choirJoined: false,
+    musicMode: 'none',
+    producerDeal: null,
+    labelContract: null,
+    pendingLabelOffer: null,
+    labelDebtZar: 0,
+    yearsInactive: 0,
+    hasPeakLegendHistory: false,
+    activeSingleLeaveUsed: false,
+    consecutiveFlops: 0,
+    openMicCount: 0,
+    demoCount: 0,
+    practiceCount: 0,
   };
 }
 
@@ -92,7 +192,7 @@ export function resolveTierForFame(fame: number): MusicGigTierDef {
 
 export function bookAndPerformGig(
   career: MusicCareerState,
-  opts: { fame: number; genreDemandMult?: number; negotiationSkill?: number }
+  opts: { fame: number; genreDemandMult?: number; negotiationSkill?: number; forcedTierId?: MusicArtistTierId }
 ): {
   nextCareer: MusicCareerState;
   grossFee: number;
@@ -101,7 +201,9 @@ export function bookAndPerformGig(
   fameDelta: number;
   tier: MusicGigTierDef;
 } {
-  const tier = resolveTierForFame(opts.fame);
+  const tier = opts.forcedTierId
+    ? MUSIC_BOOKING_TIERS.find((t) => t.id === opts.forcedTierId) ?? resolveTierForFame(opts.fame)
+    : resolveTierForFame(opts.fame);
   const demandMult = opts.genreDemandMult ?? 1.0;
   const negBonus = 1 + Math.min(0.25, (opts.negotiationSkill ?? 40) / 400);
   const rawFee =
@@ -114,10 +216,11 @@ export function bookAndPerformGig(
   return {
     nextCareer: {
       ...career,
-      tierId: tier.id,
+      tierId: resolveTierForFame(opts.fame).id,
       gigsPlayed: career.gigsPlayed + 1,
       lastPeriodBookingsZar: netProfit,
       lastPeriodExpensesZar: expenses,
+      yearsInactive: 0,
     },
     grossFee,
     expenses,
@@ -138,8 +241,9 @@ export function settleMusicPeriodRoyalties(
   let royaltiesZar = 0;
   const updatedReleases = career.releases.map((rel, idx) => {
     const recencyWeight = idx === 0 ? 1.0 : Math.max(0.18, 0.75 - idx * 0.14);
+    const outcomeMult = rel.outcome === 'hit' ? 2.4 : rel.outcome === 'flop' ? 0.35 : 1.0;
     const streamsThisPeriod = Math.round(
-      (rel.qualityScore * 35 + opts.fame * 220) * recencyWeight * (opts.months / 6) * (0.7 + Math.random() * 0.8)
+      (rel.qualityScore * 35 + opts.fame * 220) * recencyWeight * outcomeMult * (opts.months / 6) * (0.7 + Math.random() * 0.8)
     );
     const blendedRatePer1k =
       rel.territorySplit.globalPct * 0.65 + rel.territorySplit.africaPct * 0.42 + rel.territorySplit.saPct * 0.34;
@@ -160,6 +264,20 @@ export function settleMusicPeriodRoyalties(
     Math.round(opts.fame * 1850 + periodStreams * 0.22)
   );
 
+  // Recoup label debt if under contract
+  let remainingDebt = career.labelDebtZar ?? 0;
+  let payoutAfterRecoup = royaltiesZar;
+  let updatedContract = career.labelContract ?? null;
+  if (updatedContract && remainingDebt > 0) {
+    const recoupAmt = Math.min(remainingDebt, Math.round(royaltiesZar * 0.65));
+    remainingDebt -= recoupAmt;
+    payoutAfterRecoup = Math.max(0, royaltiesZar - recoupAmt);
+    updatedContract = {
+      ...updatedContract,
+      recoupedZar: updatedContract.recoupedZar + recoupAmt,
+    };
+  }
+
   return {
     nextCareer: {
       ...career,
@@ -167,9 +285,11 @@ export function settleMusicPeriodRoyalties(
       releases: updatedReleases,
       totalStreams: career.totalStreams + periodStreams,
       monthlyListeners: nextListeners,
-      lastPeriodRoyaltiesZar: royaltiesZar,
+      lastPeriodRoyaltiesZar: payoutAfterRecoup,
+      labelDebtZar: remainingDebt,
+      labelContract: updatedContract,
     },
-    royaltiesZar,
+    royaltiesZar: payoutAfterRecoup,
     newStreams: periodStreams,
   };
 }
@@ -184,10 +304,16 @@ export function releaseMusicProject(
     studioBudget: number;
     marketingBudget: number;
     playerSmarts: number;
+    outcomeOverride?: 'flop' | 'moderate' | 'hit';
+    isDemo?: boolean;
+    producerName?: string;
+    effectiveOwnershipPct?: number;
   }
 ): { nextCareer: MusicCareerState; release: MusicReleaseItem; totalCost: number; fameGain: number } {
   const totalCost = opts.studioBudget + opts.marketingBudget;
-  const qualityScore = Math.max(
+  const ownershipPct = opts.effectiveOwnershipPct ?? career.masterOwnershipPct;
+  const outcome = opts.outcomeOverride;
+  const baseQuality = Math.max(
     25,
     Math.min(
       99,
@@ -199,12 +325,25 @@ export function releaseMusicProject(
       )
     )
   );
+  const qualityScore =
+    outcome === 'hit'
+      ? Math.max(82, baseQuality)
+      : outcome === 'flop'
+      ? Math.min(48, baseQuality)
+      : baseQuality;
+
+  const outcomeMult = outcome === 'hit' ? 4.5 : outcome === 'flop' ? 0.22 : 1.0;
   const initialStreams = Math.round(
     (qualityScore * 120 + opts.marketingBudget * 4.5) *
-      (opts.kind === 'album' ? 3.2 : opts.kind === 'ep' ? 1.8 : 1)
+      (opts.kind === 'album' ? 3.2 : opts.kind === 'ep' ? 1.8 : 1) *
+      outcomeMult
   );
   const chartPeak =
-    qualityScore >= 80 && opts.marketingBudget >= 4000
+    outcome === 'hit'
+      ? Math.max(1, Math.round(1 + Math.random() * 14))
+      : outcome === 'flop'
+      ? null
+      : qualityScore >= 80 && opts.marketingBudget >= 4000
       ? Math.max(1, Math.round(25 - (qualityScore - 75)))
       : qualityScore >= 65
       ? Math.round(40 + Math.random() * 50)
@@ -219,13 +358,21 @@ export function releaseMusicProject(
     qualityScore,
     streams: initialStreams,
     territorySplit: { saPct: 68, africaPct: 20, globalPct: 12 },
-    masterOwnershipPct: career.masterOwnershipPct,
+    masterOwnershipPct: ownershipPct,
     publishingSplitPct: 100,
-    lifetimeRoyaltiesZar: Math.round((initialStreams / 1000) * 38 * (career.masterOwnershipPct / 100)),
+    lifetimeRoyaltiesZar: Math.round((initialStreams / 1000) * 38 * (ownershipPct / 100)),
     chartPeak,
+    outcome,
+    isDemo: opts.isDemo,
+    producerName: opts.producerName,
   };
 
-  const fameGain = Math.max(2, Math.round(qualityScore / 14 + (opts.marketingBudget >= 5000 ? 4 : 1)));
+  const fameGain =
+    outcome === 'hit'
+      ? Math.max(10, Math.round(qualityScore / 6))
+      : outcome === 'flop'
+      ? (opts.isDemo ? 1 : 0)
+      : Math.max(2, Math.round(qualityScore / 14 + (opts.marketingBudget >= 5000 ? 4 : 1)));
 
   return {
     nextCareer: {
@@ -235,9 +382,58 @@ export function releaseMusicProject(
       totalStreams: career.totalStreams + initialStreams,
       monthlyListeners: Math.max(career.monthlyListeners, Math.round(initialStreams * 0.35)),
       lastPeriodExpensesZar: totalCost,
+      yearsInactive: 0,
+      lastActiveAge: opts.age,
     },
     release,
     totalCost,
     fameGain,
   };
 }
+
+export function tickMusicCareerAgeUp(
+  career: MusicCareerState,
+  opts: { age: number; musicFame: number; money: number; monthsElapsed: number }
+): {
+  nextCareer: MusicCareerState;
+  nextFame: number;
+  moneyDelta: number;
+  logLines: string[];
+} {
+  const m: MusicCareerState = { ...career };
+  let nextFame = opts.musicFame;
+  let moneyDelta = 0;
+  const logLines: string[] = [];
+
+  if (m.lessonEnrolled && opts.monthsElapsed > 0) {
+    const fee = 500 * opts.monthsElapsed;
+    if (opts.money >= fee) {
+      moneyDelta -= fee;
+      m.vocalSkill = Math.min(100, (m.vocalSkill ?? 0) + Math.max(3, Math.round(opts.monthsElapsed * 0.7)));
+    } else {
+      m.lessonEnrolled = false;
+      logLines.push('Music lessons paused (insufficient funds).');
+    }
+  }
+
+  const yearsDelta = opts.monthsElapsed / 12;
+  m.yearsInactive = (m.yearsInactive ?? 0) + yearsDelta;
+  if (m.yearsInactive >= 2 && nextFame > 0) {
+    const isEnduring = m.genre === 'Gospel' || m.genre === 'Jazz';
+    const decay = isEnduring
+      ? Math.round(2 * yearsDelta)
+      : Math.round((opts.age > 35 ? 12 : 8) * yearsDelta);
+    if (decay > 0) {
+      nextFame = Math.max(0, nextFame - decay);
+      if (decay >= 4) {
+        logLines.push(
+          `Music Fame faded -${decay}% (${isEnduring ? 'slow enduring decay' : '2+ yrs inactive in fast-moving genre'}).`
+        );
+      }
+    }
+  }
+
+  m.activeSingleLeaveUsed = false;
+  return { nextCareer: m, nextFame, moneyDelta, logLines };
+}
+
